@@ -10,6 +10,7 @@ from bookmarks.models import (
     Tag,
     UserProfile,
     build_tag_string,
+    sanitize_tag_name,
 )
 from bookmarks.services import bookmarks, bundles
 from bookmarks.services.tags import get_or_create_tag
@@ -198,6 +199,22 @@ class TagSerializer(serializers.ModelSerializer):
         model = Tag
         fields = ["id", "name", "date_added"]
         read_only_fields = ["date_added"]
+
+    def validate_name(self, value):
+        # Only validate renames, creating an existing tag returns that tag
+        if not self.instance:
+            return value
+
+        name = sanitize_tag_name(value)
+        is_duplicate = (
+            Tag.objects.filter(name__iexact=name, owner=self.context["user"])
+            .exclude(pk=self.instance.pk)
+            .exists()
+        )
+        if is_duplicate:
+            raise serializers.ValidationError(f'Tag "{name}" already exists.')
+
+        return name
 
     def create(self, validated_data):
         return get_or_create_tag(validated_data["name"], self.context["user"])

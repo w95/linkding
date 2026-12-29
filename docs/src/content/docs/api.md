@@ -359,6 +359,24 @@ Example payload:
 }
 ```
 
+**Update**
+
+```
+PATCH /api/tags/<id>/
+PUT /api/tags/<id>/
+```
+
+Renames a tag. Spaces in the name are replaced with hyphens. A name that is already used by another of your tags,
+ignoring capitalization, is rejected.
+
+Example payload:
+
+```json
+{
+  "name": "new-name"
+}
+```
+
 **Delete**
 
 ```
