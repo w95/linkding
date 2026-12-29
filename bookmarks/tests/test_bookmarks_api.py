@@ -963,6 +963,72 @@ class BookmarksApiTestCase(LinkdingApiTestCase, BookmarkFactoryMixin):
         bookmark = Bookmark.objects.get(id=bookmark.id)
         self.assertTrue(bookmark.is_archived)
 
+    def test_bulk_archive(self):
+        self.authenticate()
+        bookmark1 = self.setup_bookmark()
+        bookmark2 = self.setup_bookmark()
+        archived_bookmark = self.setup_bookmark(is_archived=True)
+        unlisted_bookmark = self.setup_bookmark()
+
+        url = reverse("linkding:bookmark-bulk-archive")
+        data = {
+            "bookmark_ids": [bookmark1.id, bookmark2.id, archived_bookmark.id, 999999]
+        }
+        self.post(url, data, expected_status_code=status.HTTP_204_NO_CONTENT)
+
+        for bookmark in [bookmark1, bookmark2, archived_bookmark]:
+            bookmark.refresh_from_db()
+            self.assertTrue(bookmark.is_archived)
+        unlisted_bookmark.refresh_from_db()
+        self.assertFalse(unlisted_bookmark.is_archived)
+
+    def test_bulk_archive_ignores_bookmarks_of_other_users(self):
+        self.authenticate()
+        own_bookmark = self.setup_bookmark()
+        other_bookmark = self.setup_bookmark(user=self.setup_user())
+
+        url = reverse("linkding:bookmark-bulk-archive")
+        data = {"bookmark_ids": [own_bookmark.id, other_bookmark.id]}
+        self.post(url, data, expected_status_code=status.HTTP_204_NO_CONTENT)
+
+        own_bookmark.refresh_from_db()
+        self.assertTrue(own_bookmark.is_archived)
+        other_bookmark.refresh_from_db()
+        self.assertFalse(other_bookmark.is_archived)
+
+    def test_bulk_archive_with_invalid_input(self):
+        self.authenticate()
+        bookmark = self.setup_bookmark()
+
+        url = reverse("linkding:bookmark-bulk-archive")
+        invalid_inputs = [
+            {},
+            {"bookmark_ids": None},
+            {"bookmark_ids": []},
+            {"bookmark_ids": bookmark.id},
+            {"bookmark_ids": str(bookmark.id)},
+            {"bookmark_ids": [bookmark.id, "abc"]},
+            {"bookmark_ids": [bookmark.id, 1.5]},
+            {"bookmark_ids": [bookmark.id, None]},
+            {"bookmark_ids": [bookmark.id, 10**30]},
+            [bookmark.id],
+        ]
+        for data in invalid_inputs:
+            with self.subTest(data=data):
+                self.post(url, data, expected_status_code=status.HTTP_400_BAD_REQUEST)
+                bookmark.refresh_from_db()
+                self.assertFalse(bookmark.is_archived)
+
+    def test_bulk_archive_requires_authentication(self):
+        bookmark = self.setup_bookmark()
+
+        url = reverse("linkding:bookmark-bulk-archive")
+        data = {"bookmark_ids": [bookmark.id]}
+        self.post(url, data, expected_status_code=status.HTTP_401_UNAUTHORIZED)
+
+        bookmark.refresh_from_db()
+        self.assertFalse(bookmark.is_archived)
+
     def test_unarchive(self):
         self.authenticate()
         bookmark = self.setup_bookmark(is_archived=True)

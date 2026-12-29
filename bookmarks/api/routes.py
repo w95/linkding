@@ -12,6 +12,7 @@ from rest_framework.routers import DefaultRouter, SimpleRouter
 from bookmarks import queries
 from bookmarks.api.serializers import (
     BookmarkAssetSerializer,
+    BookmarkBulkArchiveSerializer,
     BookmarkBundleSerializer,
     BookmarkSerializer,
     TagSerializer,
@@ -94,6 +95,15 @@ class BookmarkViewSet(
     def archive(self, request: HttpRequest, pk):
         bookmark = self.get_object()
         bookmarks.archive_bookmark(bookmark)
+        return Response(status=status.HTTP_204_NO_CONTENT)
+
+    @action(methods=["post"], detail=False)
+    def bulk_archive(self, request: HttpRequest):
+        serializer = BookmarkBulkArchiveSerializer(data=request.data)
+        serializer.is_valid(raise_exception=True)
+        bookmarks.archive_bookmarks(
+            serializer.validated_data["bookmark_ids"], request.user
+        )
         return Response(status=status.HTTP_204_NO_CONTENT)
 
     @action(methods=["post"], detail=True)

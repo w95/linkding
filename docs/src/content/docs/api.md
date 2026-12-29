@@ -199,6 +199,24 @@ POST /api/bookmarks/<id>/archive/
 
 Archives a bookmark.
 
+**Bulk Archive**
+
+```
+POST /api/bookmarks/bulk_archive/
+```
+
+Archives multiple bookmarks at once. Returns `204 No Content` on success.
+
+Example payload:
+
+```json
+{
+  "bookmark_ids": [1, 2, 3]
+}
+```
+
+`bookmark_ids` must be a non-empty list of integers, otherwise the request is rejected with `400 Bad Request`. IDs that do not exist or belong to another user are ignored.
+
 **Unarchive**
 
 ```
