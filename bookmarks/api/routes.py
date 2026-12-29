@@ -1,6 +1,7 @@
 import logging
 
 from django.conf import settings
+from django.db.models import Count
 from django.http import Http404
 from rest_framework import mixins, status, viewsets
 from rest_framework.decorators import action
@@ -250,7 +251,12 @@ class TagViewSet(
 
     def get_queryset(self):
         user = self.request.user
-        return Tag.objects.all().filter(owner=user)
+        return (
+            Tag.objects.all()
+            .filter(owner=user)
+            .annotate(bookmark_count=Count("bookmark"))
+            .order_by("id")
+        )
 
     def get_serializer_context(self):
         return {"user": self.request.user}
