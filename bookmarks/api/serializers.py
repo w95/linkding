@@ -197,8 +197,16 @@ class BookmarkAssetSerializer(serializers.ModelSerializer):
 class TagSerializer(serializers.ModelSerializer):
     class Meta:
         model = Tag
-        fields = ["id", "name", "date_added"]
+        fields = ["id", "name", "date_added", "bookmark_count"]
         read_only_fields = ["date_added"]
+
+    bookmark_count = serializers.SerializerMethodField()
+
+    def get_bookmark_count(self, obj: Tag) -> int:
+        # Tags returned by create are not annotated by the view set
+        if hasattr(obj, "bookmark_count"):
+            return obj.bookmark_count
+        return obj.bookmark_set.count()
 
     def validate_name(self, value):
         # Only validate renames, creating an existing tag returns that tag

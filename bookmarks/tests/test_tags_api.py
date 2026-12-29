@@ -1,3 +1,5 @@
+from django.db import connection
+from django.test.utils import CaptureQueriesContext
 from django.urls import reverse
 from rest_framework import status
 
@@ -132,3 +134,92 @@ class TagsApiTestCase(LinkdingApiTestCase, BookmarkFactoryMixin):
         self.rename_tag(tag, "new-name")
 
         self.assertTagName(tag, "new-name")
+
+    def test_list_tags_includes_bookmark_count(self):
+        self.authenticate()
+        unused_tag = self.setup_tag()
+        used_tag = self.setup_tag()
+        self.setup_bookmark(tags=[used_tag])
+        self.setup_bookmark(tags=[used_tag], is_archived=True)
+
+        response = self.get(
+            reverse("linkding:tag-list"), expected_status_code=status.HTTP_200_OK
+        )
+
+        counts = {tag["id"]: tag["bookmark_count"] for tag in response.data["results"]}
+        self.assertEqual(counts, {unused_tag.id: 0, used_tag.id: 2})
+
+    def test_list_tags_pagination_keeps_order(self):
+        self.authenticate()
+        tags = [self.setup_tag(name=name) for name in ["c", "a", "d", "b"]]
+        # give later tags fewer bookmarks, so that order does not follow counts
+        self.setup_bookmark(tags=tags[:3])
+        self.setup_bookmark(tags=tags[:1])
+
+        url = reverse("linkding:tag-list")
+        ids = []
+        for offset in [0, 2]:
+            response = self.get(
+                f"{url}?limit=2&offset={offset}",
+                expected_status_code=status.HTTP_200_OK,
+            )
+            ids += [tag["id"] for tag in response.data["results"]]
+
+        self.assertEqual(ids, [tag.id for tag in tags])
+
+    def test_list_tags_query_count_does_not_grow_with_tags(self):
+        self.authenticate()
+        url = reverse("linkding:tag-list")
+
+        def count_queries():
+            with CaptureQueriesContext(connection) as context:
+                self.get(url, expected_status_code=status.HTTP_200_OK)
+            return len(context.captured_queries)
+
+        self.setup_bookmark(tags=[self.setup_tag()])
+        # warm up, the first request may run additional queries
+        count_queries()
+        expected_count = count_queries()
+
+        for _ in range(5):
+            self.setup_bookmark(tags=[self.setup_tag()])
+            self.setup_tag()
+
+        self.assertEqual(count_queries(), expected_count)
+
+    def test_retrieve_tag_includes_bookmark_count(self):
+        self.authenticate()
+        tag = self.setup_tag()
+        self.setup_bookmark(tags=[tag])
+        self.setup_bookmark(tags=[tag], is_archived=True)
+
+        url = reverse("linkding:tag-detail", kwargs={"pk": tag.id})
+        response = self.get(url, expected_status_code=status.HTTP_200_OK)
+
+        self.assertEqual(response.data["bookmark_count"], 2)
+
+    def test_create_tag_includes_bookmark_count(self):
+        self.authenticate()
+
+        response = self.post(
+            reverse("linkding:tag-list"),
+            {"name": "new-tag"},
+            expected_status_code=status.HTTP_201_CREATED,
+        )
+
+        self.assertEqual(response.data["bookmark_count"], 0)
+
+    def test_create_existing_tag_returns_bookmark_count(self):
+        self.authenticate()
+        tag = self.setup_tag(name="existing-tag")
+        self.setup_bookmark(tags=[tag])
+        self.setup_bookmark(tags=[tag], is_archived=True)
+
+        response = self.post(
+            reverse("linkding:tag-list"),
+            {"name": "Existing-Tag"},
+            expected_status_code=status.HTTP_201_CREATED,
+        )
+
+        self.assertEqual(response.data["id"], tag.id)
+        self.assertEqual(response.data["bookmark_count"], 2)

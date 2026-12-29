@@ -328,12 +328,15 @@ Example response:
     {
       "id": 1,
       "name": "example",
-      "date_added": "2020-09-26T09:46:23.006313Z"
+      "date_added": "2020-09-26T09:46:23.006313Z",
+      "bookmark_count": 5
     },
     ...
   ]
 }
 ```
+
+`bookmark_count` is the number of your bookmarks with the tag, including archived bookmarks.
 
 **Retrieve**
 
