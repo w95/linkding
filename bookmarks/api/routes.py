@@ -255,6 +255,7 @@ class TagViewSet(
             Tag.objects.all()
             .filter(owner=user)
             .annotate(bookmark_count=Count("bookmark"))
+            .order_by("id")
         )
 
     def get_serializer_context(self):
