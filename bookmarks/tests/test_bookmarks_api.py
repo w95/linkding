@@ -1038,6 +1038,28 @@ class BookmarksApiTestCase(LinkdingApiTestCase, BookmarkFactoryMixin):
         bookmark = Bookmark.objects.get(id=bookmark.id)
         self.assertFalse(bookmark.is_archived)
 
+    def test_check_returns_error_if_url_is_missing(self):
+        self.authenticate()
+
+        with patch.object(website_loader, "load_website_metadata") as mock_load:
+            url = reverse("linkding:bookmark-check")
+            response = self.get(url, expected_status_code=status.HTTP_400_BAD_REQUEST)
+
+            mock_load.assert_not_called()
+            self.assertEqual("The 'url' parameter is required.", response.data["error"])
+
+    def test_check_returns_error_if_url_is_empty(self):
+        self.authenticate()
+
+        with patch.object(website_loader, "load_website_metadata") as mock_load:
+            url = reverse("linkding:bookmark-check")
+            response = self.get(
+                f"{url}?url=", expected_status_code=status.HTTP_400_BAD_REQUEST
+            )
+
+            mock_load.assert_not_called()
+            self.assertEqual("The 'url' parameter is required.", response.data["error"])
+
     def test_check_returns_no_bookmark_if_url_is_not_bookmarked(self):
         self.authenticate()
 
