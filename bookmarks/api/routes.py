@@ -251,12 +251,18 @@ class TagViewSet(
 
     def get_queryset(self):
         user = self.request.user
-        return (
+        queryset = (
             Tag.objects.all()
             .filter(owner=user)
             .annotate(bookmark_count=Count("bookmark"))
             .order_by("id")
         )
+        # Only filter the list, single tags are accessible regardless of search
+        if self.action == "list":
+            search = self.request.GET.get("search", "").strip()
+            if search:
+                queryset = queryset.filter(name__icontains=search)
+        return queryset
 
     def get_serializer_context(self):
         return {"user": self.request.user}
