@@ -1,5 +1,6 @@
 import logging
 
+from django.db import transaction
 from django.utils import timezone
 
 from bookmarks.models import Bookmark, User, parse_tag_string
@@ -7,6 +8,9 @@ from bookmarks.services import auto_tagging, tasks, website_loader
 from bookmarks.services.tags import get_or_create_tags
 
 logger = logging.getLogger(__name__)
+
+# Stays well below SQLite's default limit of 32766 parameters per statement
+ID_BATCH_SIZE = 10_000
 
 
 def create_bookmark(
@@ -94,9 +98,14 @@ def archive_bookmark(bookmark: Bookmark):
 def archive_bookmarks(bookmark_ids: [int | str], current_user: User):
     sanitized_bookmark_ids = _sanitize_id_list(bookmark_ids)
 
-    Bookmark.objects.filter(owner=current_user, id__in=sanitized_bookmark_ids).update(
-        is_archived=True, date_modified=timezone.now()
-    )
+    date_modified = timezone.now()
+
+    with transaction.atomic():
+        for start in range(0, len(sanitized_bookmark_ids), ID_BATCH_SIZE):
+            batch = sanitized_bookmark_ids[start : start + ID_BATCH_SIZE]
+            Bookmark.objects.filter(owner=current_user, id__in=batch).update(
+                is_archived=True, date_modified=date_modified
+            )
 
 
 def unarchive_bookmark(bookmark: Bookmark):
