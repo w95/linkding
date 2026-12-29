@@ -115,6 +115,11 @@ class BookmarkViewSet(
     @action(methods=["get"], detail=False)
     def check(self, request: HttpRequest):
         url = request.GET.get("url")
+        if not url:
+            return Response(
+                {"error": "The 'url' parameter is required."},
+                status=status.HTTP_400_BAD_REQUEST,
+            )
         ignore_cache = request.GET.get("ignore_cache", False) in ["true"]
         bookmark = Bookmark.query_existing(request.user, url).first()
         existing_bookmark_data = (

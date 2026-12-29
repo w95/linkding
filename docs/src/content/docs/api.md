@@ -96,7 +96,8 @@ GET /api/bookmarks/check/?url=https%3A%2F%2Fexample.com
 ```
 
 Allows to check if a URL is already bookmarked. If the URL is already bookmarked, the `bookmark` property in the
-response holds the bookmark data, otherwise it is `null`.
+response holds the bookmark data, otherwise it is `null`. A request with a missing or empty `url` parameter is answered
+with status 400 and an error message.
 
 Also returns a `metadata` property that contains metadata scraped from the website. Finally, the `auto_tags` property
 contains the tag names that would be automatically added when creating a bookmark for that URL.
