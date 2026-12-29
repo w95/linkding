@@ -314,6 +314,7 @@ List tags.
 
 Parameters:
 
+- `search` - Filters tags by part of the name, case-insensitive, e.g. `GET /api/tags/?search=dev`
 - `limit` - Limits the max. number of results. Default is `100`.
 - `offset` - Index from which to start returning results
 

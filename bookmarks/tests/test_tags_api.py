@@ -1,3 +1,5 @@
+from urllib.parse import urlencode
+
 from django.db import connection
 from django.test.utils import CaptureQueriesContext
 from django.urls import reverse
@@ -223,3 +225,77 @@ class TagsApiTestCase(LinkdingApiTestCase, BookmarkFactoryMixin):
 
         self.assertEqual(response.data["id"], tag.id)
         self.assertEqual(response.data["bookmark_count"], 2)
+
+    def search_tags(self, search):
+        url = reverse("linkding:tag-list")
+        response = self.get(
+            f"{url}?{urlencode({'search': search})}",
+            expected_status_code=status.HTTP_200_OK,
+        )
+        return [tag["name"] for tag in response.data["results"]]
+
+    def test_search_tags_by_part_of_name(self):
+        self.authenticate()
+        self.setup_tag(name="webdevelopment")
+        self.setup_tag(name="music")
+
+        self.assertEqual(self.search_tags("dev"), ["webdevelopment"])
+        self.assertEqual(self.search_tags("  dev  "), ["webdevelopment"])
+
+    def test_search_tags_ignores_case(self):
+        self.authenticate()
+        self.setup_tag(name="DevOps")
+        self.setup_tag(name="webdev")
+
+        for search in ["dev", "DEV", "dEv"]:
+            with self.subTest(search=search):
+                self.assertEqual(self.search_tags(search), ["DevOps", "webdev"])
+
+    def test_search_tags_without_match(self):
+        self.authenticate()
+        self.setup_tag(name="music")
+
+        self.assertEqual(self.search_tags("dev"), [])
+
+    def test_search_tags_with_empty_value_returns_all_tags(self):
+        self.authenticate()
+        self.setup_tag(name="dev")
+        self.setup_tag(name="music")
+
+        for search in ["", "   "]:
+            with self.subTest(search=search):
+                self.assertEqual(self.search_tags(search), ["dev", "music"])
+
+    def test_search_tags_excludes_tags_of_other_user(self):
+        self.authenticate()
+        other_user = self.setup_user()
+        self.setup_tag(name="dev")
+        self.setup_tag(user=other_user, name="devops")
+
+        self.assertEqual(self.search_tags("dev"), ["dev"])
+
+    def test_search_tags_includes_bookmark_count(self):
+        self.authenticate()
+        tag = self.setup_tag(name="dev")
+        other_tag = self.setup_tag(name="music")
+        self.setup_bookmark(tags=[tag, other_tag])
+        self.setup_bookmark(tags=[tag], is_archived=True)
+
+        url = reverse("linkding:tag-list")
+        response = self.get(
+            f"{url}?search=dev", expected_status_code=status.HTTP_200_OK
+        )
+
+        self.assertEqual(response.data["count"], 1)
+        self.assertEqual(response.data["results"][0]["bookmark_count"], 2)
+
+    def test_retrieve_tag_ignores_search(self):
+        self.authenticate()
+        tag = self.setup_tag(name="music")
+
+        url = reverse("linkding:tag-detail", kwargs={"pk": tag.id})
+        response = self.get(
+            f"{url}?search=dev", expected_status_code=status.HTTP_200_OK
+        )
+
+        self.assertEqual(response.data["id"], tag.id)
