@@ -1,6 +1,9 @@
 import datetime
+import sqlite3
 from unittest.mock import patch
 
+from django.db import DatabaseError, connection
+from django.db.models import QuerySet
 from django.test import TestCase
 from django.utils import timezone
 
@@ -428,6 +431,77 @@ class BookmarkServiceTestCase(TestCase, BookmarkFactoryMixin):
         self.assertTrue(Bookmark.objects.get(id=bookmark1.id).is_archived)
         self.assertTrue(Bookmark.objects.get(id=bookmark2.id).is_archived)
         self.assertTrue(Bookmark.objects.get(id=bookmark3.id).is_archived)
+
+    def limit_sql_variables(self):
+        # Some SQLite builds allow more parameters than the default of 32766
+        if connection.vendor != "sqlite":
+            return
+        connection.ensure_connection()
+        db = connection.connection
+        previous_limit = db.setlimit(sqlite3.SQLITE_LIMIT_VARIABLE_NUMBER, 32766)
+        self.addCleanup(
+            db.setlimit, sqlite3.SQLITE_LIMIT_VARIABLE_NUMBER, previous_limit
+        )
+
+    def test_archive_bookmarks_should_handle_more_ids_than_sql_variable_limit(self):
+        self.limit_sql_variables()
+        other_user = self.setup_user()
+        first_bookmark = self.setup_bookmark()
+        last_bookmark = self.setup_bookmark()
+        inaccessible_bookmark = self.setup_bookmark(user=other_user)
+        nonexistent_ids = range(1_000_000, 1_040_000)
+
+        archive_bookmarks(
+            [
+                first_bookmark.id,
+                *nonexistent_ids,
+                inaccessible_bookmark.id,
+                last_bookmark.id,
+            ],
+            self.get_or_create_test_user(),
+        )
+
+        first_bookmark.refresh_from_db()
+        last_bookmark.refresh_from_db()
+        inaccessible_bookmark.refresh_from_db()
+        self.assertTrue(first_bookmark.is_archived)
+        self.assertTrue(last_bookmark.is_archived)
+        self.assertEqual(first_bookmark.date_modified, last_bookmark.date_modified)
+        self.assertFalse(inaccessible_bookmark.is_archived)
+
+    def test_archive_bookmarks_should_not_archive_anything_if_a_batch_fails(self):
+        first_bookmark = self.setup_bookmark()
+        last_bookmark = self.setup_bookmark()
+        original_update = QuerySet.update
+        update_calls = []
+
+        def failing_update(queryset, **kwargs):
+            update_calls.append(kwargs)
+            if len(update_calls) > 1:
+                raise DatabaseError("update failed")
+            return original_update(queryset, **kwargs)
+
+        with (
+            patch.object(QuerySet, "update", failing_update),
+            self.assertRaises(DatabaseError),
+        ):
+            archive_bookmarks(
+                [first_bookmark.id, *range(1_000_000, 1_020_000), last_bookmark.id],
+                self.get_or_create_test_user(),
+            )
+
+        first_bookmark.refresh_from_db()
+        last_bookmark.refresh_from_db()
+        self.assertFalse(first_bookmark.is_archived)
+        self.assertFalse(last_bookmark.is_archived)
+
+    def test_archive_bookmarks_should_do_nothing_for_empty_id_list(self):
+        bookmark = self.setup_bookmark()
+
+        archive_bookmarks([], self.get_or_create_test_user())
+
+        bookmark.refresh_from_db()
+        self.assertFalse(bookmark.is_archived)
 
     def test_unarchive_bookmarks(self):
         bookmark1 = self.setup_bookmark(is_archived=True)
