@@ -26,6 +26,20 @@ class SettingsIntegrationsViewTestCase(TestCase, BookmarkFactoryMixin, HtmlTestM
             reverse("login") + "?next=" + reverse("linkding:settings.integrations"),
         )
 
+    def test_create_api_token_dialog_shows_name_hint(self):
+        response = self.client.get(
+            reverse("linkding:settings.integrations.create_api_token")
+        )
+
+        self.assertEqual(response.status_code, 200)
+        soup = self.make_soup(response.content.decode())
+        hint = soup.find(class_="form-input-hint")
+        self.assertEqual(
+            hint.get_text(strip=True),
+            "Use a name that tells you where the token is used, "
+            'for example "Browser extension" or "Backup script".',
+        )
+
     def test_create_api_token(self):
         response = self.client.post(
             reverse("linkding:settings.integrations.create_api_token"),
