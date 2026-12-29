@@ -179,6 +179,14 @@ class BookmarkSerializer(serializers.ModelSerializer):
         return attrs
 
 
+class BookmarkBulkArchiveSerializer(serializers.Serializer):
+    bookmark_ids = serializers.ListField(
+        # Limit to the 64-bit range, larger values make the database query fail
+        child=serializers.IntegerField(min_value=-(2**63), max_value=2**63 - 1),
+        allow_empty=False,
+    )
+
+
 class BookmarkAssetSerializer(serializers.ModelSerializer):
     class Meta:
         model = BookmarkAsset
