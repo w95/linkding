@@ -558,6 +558,32 @@ class BookmarkServiceTestCase(TestCase, BookmarkFactoryMixin):
         self.assertFalse(Bookmark.objects.get(id=bookmark2.id).is_archived)
         self.assertFalse(Bookmark.objects.get(id=bookmark3.id).is_archived)
 
+    def test_unarchive_bookmarks_should_handle_more_ids_than_sql_variable_limit(self):
+        self.limit_sql_variables()
+        other_user = self.setup_user()
+        first_bookmark = self.setup_bookmark(is_archived=True)
+        last_bookmark = self.setup_bookmark(is_archived=True)
+        inaccessible_bookmark = self.setup_bookmark(is_archived=True, user=other_user)
+        nonexistent_ids = range(1_000_000, 1_040_000)
+
+        unarchive_bookmarks(
+            [
+                first_bookmark.id,
+                *nonexistent_ids,
+                inaccessible_bookmark.id,
+                last_bookmark.id,
+            ],
+            self.get_or_create_test_user(),
+        )
+
+        first_bookmark.refresh_from_db()
+        last_bookmark.refresh_from_db()
+        inaccessible_bookmark.refresh_from_db()
+        self.assertFalse(first_bookmark.is_archived)
+        self.assertFalse(last_bookmark.is_archived)
+        self.assertEqual(first_bookmark.date_modified, last_bookmark.date_modified)
+        self.assertTrue(inaccessible_bookmark.is_archived)
+
     def test_delete_bookmarks(self):
         bookmark1 = self.setup_bookmark()
         bookmark2 = self.setup_bookmark()

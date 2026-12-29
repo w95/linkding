@@ -118,9 +118,14 @@ def unarchive_bookmark(bookmark: Bookmark):
 def unarchive_bookmarks(bookmark_ids: [int | str], current_user: User):
     sanitized_bookmark_ids = _sanitize_id_list(bookmark_ids)
 
-    Bookmark.objects.filter(owner=current_user, id__in=sanitized_bookmark_ids).update(
-        is_archived=False, date_modified=timezone.now()
-    )
+    date_modified = timezone.now()
+
+    with transaction.atomic():
+        for start in range(0, len(sanitized_bookmark_ids), ID_BATCH_SIZE):
+            batch = sanitized_bookmark_ids[start : start + ID_BATCH_SIZE]
+            Bookmark.objects.filter(owner=current_user, id__in=batch).update(
+                is_archived=False, date_modified=date_modified
+            )
 
 
 def delete_bookmarks(bookmark_ids: [int | str], current_user: User):
