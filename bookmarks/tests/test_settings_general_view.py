@@ -9,11 +9,11 @@ from requests import RequestException
 
 from bookmarks.models import GlobalSettings, UserProfile
 from bookmarks.services import tasks
-from bookmarks.tests.helpers import BookmarkFactoryMixin
+from bookmarks.tests.helpers import BookmarkFactoryMixin, HtmlTestMixin
 from bookmarks.views.settings import app_version, get_version_info
 
 
-class SettingsGeneralViewTestCase(TestCase, BookmarkFactoryMixin):
+class SettingsGeneralViewTestCase(TestCase, BookmarkFactoryMixin, HtmlTestMixin):
     def setUp(self) -> None:
         user = self.get_or_create_test_user()
         self.client.force_login(user)
@@ -75,6 +75,21 @@ class SettingsGeneralViewTestCase(TestCase, BookmarkFactoryMixin):
         response = self.client.get(reverse("linkding:settings.general"))
 
         self.assertEqual(response.status_code, 200)
+
+    def test_export_buttons_name_the_file_format(self):
+        response = self.client.get(reverse("linkding:settings.general"))
+        html = response.content.decode()
+        soup = self.make_soup(html)
+
+        for url_name, text in [
+            ("linkding:settings.export", "Download as HTML"),
+            ("linkding:settings.export_xlsx", "Download as Excel"),
+        ]:
+            links = soup.find_all("a", href=reverse(url_name))
+            self.assertEqual([link.get_text() for link in links], [text])
+
+        self.assertNotIn("Download (.html)", html)
+        self.assertNotIn("Download (.xlsx)", html)
 
     def test_should_check_authentication(self):
         self.client.logout()
