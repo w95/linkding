@@ -89,3 +89,15 @@ class SettingsGeneralE2ETestCase(LinkdingE2ETestCase):
 
         display.select_option("inline")
         expect(max_lines).to_be_hidden()
+
+    def test_should_download_exports(self):
+        self.setup_bookmark()
+
+        for name, extension in [
+            ("Download (.html)", ".html"),
+            ("Download (.xlsx)", ".xlsx"),
+        ]:
+            self.open(reverse("linkding:settings.general"))
+            with self.page.expect_download() as download:
+                self.page.get_by_role("link", name=name).click()
+            self.assertTrue(download.value.suggested_filename.endswith(extension))
