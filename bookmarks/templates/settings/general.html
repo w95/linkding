@@ -326,11 +326,9 @@ reddit.com/r/Music music reddit</pre>
         back.
       </p>
       <a class="btn btn-primary"
-         target="_blank"
-         href="{% url 'linkding:settings.export' %}">Download (.html)</a>
+         href="{% url 'linkding:settings.export' %}" download>Download (.html)</a>
       <a class="btn btn-primary"
-         target="_blank"
-         href="{% url 'linkding:settings.export_xlsx' %}">Download (.xlsx)</a>
+         href="{% url 'linkding:settings.export_xlsx' %}" download>Download (.xlsx)</a>
       {% if export_error %}
         <div class="has-error">
           <p class="form-input-hint">{{ export_error }}</p>
