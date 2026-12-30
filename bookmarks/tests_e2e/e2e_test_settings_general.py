@@ -94,8 +94,8 @@ class SettingsGeneralE2ETestCase(LinkdingE2ETestCase):
         self.setup_bookmark()
 
         for name, extension in [
-            ("Download (.html)", ".html"),
-            ("Download (.xlsx)", ".xlsx"),
+            ("Download as HTML", ".html"),
+            ("Download as Excel", ".xlsx"),
         ]:
             self.open(reverse("linkding:settings.general"))
             with self.page.expect_download() as download:
