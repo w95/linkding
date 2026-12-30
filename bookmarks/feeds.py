@@ -1,3 +1,4 @@
+import html
 import unicodedata
 from dataclasses import dataclass
 
@@ -57,13 +58,24 @@ class BaseBookmarksFeed(Feed):
         limit = context.request.GET.get("limit", 100)
         data = context.query_set[: int(limit)] if limit else list(context.query_set)
         prefetch_related_objects(data, "tags")
+        # Feed instances are shared between requests, so keep the flag on the items
+        include_notes = context.request.GET.get("notes") == "yes"
+        for item in data:
+            item.include_notes = include_notes
         return data
 
     def item_title(self, item: Bookmark):
         return sanitize(item.resolved_title)
 
     def item_description(self, item: Bookmark):
-        return sanitize(item.resolved_description)
+        description = sanitize(item.resolved_description)
+        notes = sanitize(item.notes) if item.include_notes else ""
+        if not notes.strip():
+            return description
+        combined = f"{description}\n\n{notes}" if description else notes
+        # Feed readers render the description as HTML, so escape it on top of the
+        # XML escaping to show any markup in it as text
+        return html.escape(combined, quote=False)
 
     def item_link(self, item: Bookmark):
         return item.url

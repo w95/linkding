@@ -162,3 +162,8 @@ class SettingsIntegrationsViewTestCase(TestCase, BookmarkFactoryMixin, HtmlTestM
             '<a target="_blank" href="/feeds/shared">Public shared bookmarks</a>',
             html,
         )
+        self.assertInHTML(
+            "<li>A <code>notes</code> parameter for including bookmark notes in the "
+            "feed. Use <code>yes</code> to include notes.</li>",
+            html,
+        )
