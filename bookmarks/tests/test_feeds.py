@@ -2,6 +2,7 @@ import datetime
 import email
 import unittest
 import urllib.parse
+from xml.etree import ElementTree
 
 from django.conf import settings
 from django.test import TestCase
@@ -471,3 +472,113 @@ class FeedsTestCase(TestCase, BookmarkFactoryMixin):
             reverse("linkding:feeds.all", args=[self.token.key]) + "?bundle=invalid"
         )
         self.assertEqual(response.status_code, 404)
+
+    def get_descriptions(self, url):
+        response = self.client.get(url)
+        self.assertEqual(response.status_code, 200)
+        root = ElementTree.fromstring(response.content)
+        return {
+            item.findtext("link"): item.findtext("description") or ""
+            for item in root.iter("item")
+        }
+
+    def get_feed_urls(self):
+        return [
+            reverse("linkding:feeds.all", args=[self.token.key]),
+            reverse("linkding:feeds.unread", args=[self.token.key]),
+            reverse("linkding:feeds.shared", args=[self.token.key]),
+            reverse("linkding:feeds.public_shared"),
+        ]
+
+    def setup_notes_bookmarks(self):
+        user = self.get_or_create_test_user()
+        user.profile.enable_sharing = True
+        user.profile.enable_public_sharing = True
+        user.profile.save()
+        return [
+            self.setup_bookmark(
+                unread=True, shared=True, description="desc", notes="**a**\n- b"
+            ),
+            self.setup_bookmark(unread=True, shared=True, notes="only note"),
+            self.setup_bookmark(unread=True, shared=True, description="a <b> & c"),
+        ]
+
+    def test_notes_parameter(self):
+        both, note_only, no_note = self.setup_notes_bookmarks()
+
+        for url in self.get_feed_urls():
+            with self.subTest(url=url):
+                self.assertEqual(
+                    self.get_descriptions(url + "?notes=yes"),
+                    {
+                        both.url: "desc\n\n**a**\n- b",
+                        note_only.url: "only note",
+                        no_note.url: "a <b> & c",
+                    },
+                )
+
+    def test_without_notes_parameter(self):
+        both, note_only, no_note = self.setup_notes_bookmarks()
+
+        for url in self.get_feed_urls():
+            for query in ["", "?notes=no", "?notes=", "?notes=YES"]:
+                with self.subTest(url=url + query):
+                    # request with notes first to check that the flag does not stick
+                    self.get_descriptions(url + "?notes=yes")
+                    self.assertEqual(
+                        self.get_descriptions(url + query),
+                        {
+                            both.url: "desc",
+                            note_only.url: "",
+                            no_note.url: "a <b> & c",
+                        },
+                    )
+
+    def test_notes_respect_sharing_settings(self):
+        public_user = self.setup_user(enable_sharing=True, enable_public_sharing=True)
+        sharing_user = self.setup_user(enable_sharing=True)
+        private_user = self.setup_user(enable_public_sharing=True)
+        public = self.setup_bookmark(user=public_user, shared=True, notes="public")
+        shared = self.setup_bookmark(user=sharing_user, shared=True, notes="shared")
+        self.setup_bookmark(user=public_user, notes="unshared")
+        self.setup_bookmark(user=private_user, shared=True, notes="disabled")
+        all_url, unread_url, shared_url, public_url = self.get_feed_urls()
+
+        self.assertEqual(self.get_descriptions(all_url + "?notes=yes"), {})
+        self.assertEqual(self.get_descriptions(unread_url + "?notes=yes"), {})
+        self.assertEqual(
+            self.get_descriptions(shared_url + "?notes=yes"),
+            {public.url: "public", shared.url: "shared"},
+        )
+        self.assertEqual(
+            self.get_descriptions(public_url + "?notes=yes"), {public.url: "public"}
+        )
+
+    def test_notes_with_unknown_feed_token(self):
+        for name in ["all", "unread", "shared"]:
+            url = reverse(f"linkding:feeds.{name}", args=["foo"])
+            response = self.client.get(url + "?notes=yes")
+            self.assertEqual(response.status_code, 404)
+
+    @unittest.skipIf(
+        settings.LD_DB_ENGINE == "postgres",
+        "Postgres does not allow NUL in text columns",
+    )
+    def test_notes_strip_control_characters(self):
+        bookmark = self.setup_bookmark(notes="test\n\t\0\x08\x0bnote")
+        url = self.get_feed_urls()[0]
+
+        self.assertEqual(
+            self.get_descriptions(url + "?notes=yes"), {bookmark.url: "test\n\tnote"}
+        )
+
+    def test_notes_escape_html(self):
+        bookmark = self.setup_bookmark(notes="before <script>alert(1)</script> after")
+        url = self.get_feed_urls()[0]
+
+        description = self.get_descriptions(url + "?notes=yes")[bookmark.url]
+
+        self.assertNotIn("<script", description)
+        self.assertEqual(
+            description, "before &lt;script&gt;alert(1)&lt;/script&gt; after"
+        )
