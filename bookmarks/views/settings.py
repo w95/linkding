@@ -301,6 +301,36 @@ def bookmark_export(request: HttpRequest):
         )
 
 
+@login_required
+def bookmark_export_xlsx(request: HttpRequest):
+    # noinspection PyBroadException
+    try:
+        bookmarks = Bookmark.objects.filter(owner=request.user)
+        # Prefetch tags to prevent n+1 queries
+        prefetch_related_objects(bookmarks, "tags")
+        file_content = exporter.export_xlsx(list(bookmarks))
+
+        # Generate filename with current date and time
+        current_time = timezone.now()
+        filename = current_time.strftime("bookmarks_%Y-%m-%d_%H-%M-%S.xlsx")
+
+        response = HttpResponse(
+            content_type="application/vnd.openxmlformats-officedocument.spreadsheetml.sheet"
+        )
+        response["Content-Disposition"] = f'attachment; filename="{filename}"'
+        response.write(file_content)
+
+        return response
+    except Exception:
+        logger.exception("Unexpected error during bookmark export")
+        return general(
+            request,
+            context_overrides={
+                "export_error": "An error occurred during bookmark export."
+            },
+        )
+
+
 def _find_message_with_tag(messages, tag):
     for message in messages:
         if message.extra_tags == tag:

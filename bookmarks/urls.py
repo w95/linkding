@@ -86,6 +86,11 @@ urlpatterns = [
     ),
     path("settings/import", settings_views.bookmark_import, name="settings.import"),
     path("settings/export", settings_views.bookmark_export, name="settings.export"),
+    path(
+        "settings/export/xlsx",
+        settings_views.bookmark_export_xlsx,
+        name="settings.export_xlsx",
+    ),
     # Toasts
     path("toasts/acknowledge", toasts_views.acknowledge, name="toasts.acknowledge"),
     # API

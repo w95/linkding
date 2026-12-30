@@ -13,6 +13,7 @@ dependencies = [
     "huey>=3.5.4",
     "markdown>=3.11.4",
     "mozilla-django-oidc>=5.0.2",
+    "openpyxl>=3.1.5",
     "requests>=2.34.2",
     "supervisor>=4.3.0",
     "uwsgi>=2.0.31",

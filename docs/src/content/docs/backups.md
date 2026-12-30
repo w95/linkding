@@ -105,6 +105,9 @@ To export bookmarks from the UI, open the general settings.
 In the Export section, click on the *Download* button to download an HTML file containing all your bookmarks.
 Then move that file to your backup location.
 
+The Export section also offers a *Download (.xlsx)* button, which downloads your bookmarks as an Excel file.
+That file is for viewing in a spreadsheet and cannot be imported, so use the HTML file for backup and restore.
+
 To restore bookmarks, open the general settings on your new installation.
 In the Import section, click on the *Choose file* button to select the HTML file you downloaded before.
 Then click on the *Import* button to import the bookmarks.
