@@ -338,6 +338,7 @@ class UserProfileForm(forms.ModelForm):
             "collapse_side_panel",
             "hide_bundles",
             "legacy_search",
+            "mark_as_read_without_confirmation",
         ]
         widgets = {
             "theme": FormSelect,
@@ -361,6 +362,7 @@ class UserProfileForm(forms.ModelForm):
             "collapse_side_panel": FormCheckbox,
             "hide_bundles": FormCheckbox,
             "legacy_search": FormCheckbox,
+            "mark_as_read_without_confirmation": FormCheckbox,
             "enable_favicons": FormCheckbox,
             "enable_preview_images": FormCheckbox,
             "enable_sharing": FormCheckbox,

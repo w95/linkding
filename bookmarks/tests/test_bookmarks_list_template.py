@@ -842,6 +842,41 @@ class BookmarkListTemplateTest(TestCase, BookmarkFactoryMixin, HtmlTestMixin):
         self.assertBookmarksLink(html, bookmark)
         self.assertMarkAsReadButton(html, bookmark, count=0)
 
+    def test_mark_as_read_confirmation_follows_setting(self):
+        profile = self.get_or_create_test_user().profile
+        profile.enable_sharing = True
+        profile.save()
+        self.setup_bookmark(unread=True, shared=True)
+        self.setup_bookmark(unread=True, shared=True, is_archived=True)
+
+        for without_confirmation in [False, True]:
+            profile.mark_as_read_without_confirmation = without_confirmation
+            profile.save()
+
+            for context_type in [
+                contexts.ActiveBookmarkListContext,
+                contexts.ArchivedBookmarkListContext,
+                contexts.SharedBookmarkListContext,
+            ]:
+                with self.subTest(
+                    without_confirmation=without_confirmation,
+                    context_type=context_type.__name__,
+                ):
+                    html = self.render_template(context_type=context_type)
+                    soup = self.make_soup(html)
+
+                    button = soup.select_one('button[name="mark_as_read"]')
+                    self.assertEqual(
+                        button.has_attr("data-confirm"), not without_confirmation
+                    )
+                    self.assertEqual(
+                        button.get("data-confirm-question"),
+                        None if without_confirmation else "Mark as read?",
+                    )
+                    for name in ["remove", "unshare"]:
+                        other = soup.select_one(f'button[name="{name}"]')
+                        self.assertTrue(other.has_attr("data-confirm"))
+
     def test_show_unshare_button_when_shared(self):
         profile = self.get_or_create_test_user().profile
         profile.enable_sharing = True

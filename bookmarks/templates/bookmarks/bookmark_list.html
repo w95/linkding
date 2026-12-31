@@ -119,8 +119,7 @@
                               name="mark_as_read"
                               value="{{ bookmark_item.id }}"
                               class="btn btn-link btn-sm btn-icon"
-                              data-confirm
-                              data-confirm-question="Mark as read?">
+                              {% if not bookmark_list.mark_as_read_without_confirmation %}data-confirm data-confirm-question="Mark as read?"{% endif %}>
                         <svg width="16" height="16">
                           <use href="{% static 'icons.svg' %}?v={{ app_version }}#unread"></use>
                         </svg>
