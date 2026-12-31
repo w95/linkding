@@ -21,6 +21,8 @@ class Token:
     type: TokenType
     value: str
     position: int
+    # Term was enclosed in quotes, including the closing quote
+    quoted: bool = False
 
 
 class SearchQueryTokenizer:
@@ -56,8 +58,11 @@ class SearchQueryTokenizer:
 
         return term
 
-    def read_quoted_string(self, quote_char: str) -> str:
-        """Read a quoted string, handling escaped quotes."""
+    def read_quoted_string(self, quote_char: str) -> tuple[str, bool]:
+        """Read a quoted string, handling escaped quotes.
+
+        Returns the content and whether the closing quote was found.
+        """
         content = ""
         self.advance()  # skip opening quote
 
@@ -84,14 +89,13 @@ class SearchQueryTokenizer:
                 content += self.current_char
                 self.advance()
 
-        if self.current_char == quote_char:
+        closed = self.current_char == quote_char
+        if closed:
             self.advance()  # skip closing quote
-        else:
-            # Unclosed quote - we could raise an error here, but let's be lenient
-            # and treat it as if the quote was closed at the end
-            pass
+        # Otherwise the quote is unclosed - we could raise an error here, but
+        # let's be lenient and read up to the end
 
-        return content
+        return content, closed
 
     def read_tag(self) -> str:
         """Read a tag (starts with # and continues until whitespace or special chars)."""
@@ -144,8 +148,8 @@ class SearchQueryTokenizer:
             elif self.current_char in "\"'":
                 # Read a quoted string - always treated as a term
                 quote_char = self.current_char
-                term = self.read_quoted_string(quote_char)
-                tokens.append(Token(TokenType.TERM, term, start_pos))
+                term, closed = self.read_quoted_string(quote_char)
+                tokens.append(Token(TokenType.TERM, term, start_pos, quoted=closed))
             elif self.current_char == "#":
                 # Read a tag
                 tag = self.read_tag()
@@ -183,6 +187,7 @@ class SearchExpression:
 @dataclass
 class TermExpression(SearchExpression):
     term: str
+    quoted: bool = False
 
 
 @dataclass
@@ -304,8 +309,9 @@ class SearchQueryParser:
         """Parse primary expressions (terms, tags, special keywords, and parenthesized expressions)."""
         if self.current_token.type == TokenType.TERM:
             term = self.current_token.value
+            quoted = self.current_token.quoted
             self.advance()
-            return TermExpression(term)
+            return TermExpression(term, quoted)
         elif self.current_token.type == TokenType.TAG:
             tag = self.current_token.value
             self.advance()
@@ -352,8 +358,13 @@ def _is_simple_expression(expr: SearchExpression) -> bool:
 
 def _expression_to_string(expr: SearchExpression, parent_type: type = None) -> str:
     if isinstance(expr, TermExpression):
-        # Quote terms if they contain spaces or special characters
-        if " " in expr.term or any(c in expr.term for c in ["(", ")", '"', "'"]):
+        # Keep quoted terms quoted, as quoting affects how they match. Also quote
+        # terms if they contain spaces or special characters
+        if (
+            expr.quoted
+            or " " in expr.term
+            or any(c in expr.term for c in ["(", ")", '"', "'"])
+        ):
             # Escape any quotes in the term
             escaped = expr.term.replace("\\", "\\\\").replace('"', '\\"')
             return f'"{escaped}"'

@@ -19,8 +19,12 @@ from bookmarks.services.search_query_parser import (
 )
 
 
-def _term(term: str) -> TermExpression:
-    return TermExpression(term)
+def _term(term: str, quoted: bool = False) -> TermExpression:
+    return TermExpression(term, quoted)
+
+
+def _quoted(term: str) -> TermExpression:
+    return _term(term, quoted=True)
 
 
 def _tag(tag: str) -> TagExpression:
@@ -484,45 +488,45 @@ class SearchQueryParserTest(TestCase):
     def test_quoted_strings(self):
         # Basic quoted string
         result = parse_search_query('"good and bad"')
-        expected = _term("good and bad")
+        expected = _quoted("good and bad")
         self.assertEqual(result, expected)
 
         # Single quotes
         result = parse_search_query("'hello world'")
-        expected = _term("hello world")
+        expected = _quoted("hello world")
         self.assertEqual(result, expected)
 
     def test_quoted_strings_with_operators(self):
         # Quoted string with OR
         result = parse_search_query('"good and bad" or programming')
-        expected = _or(_term("good and bad"), _term("programming"))
+        expected = _or(_quoted("good and bad"), _term("programming"))
         self.assertEqual(result, expected)
 
         # Quoted string with AND
         result = parse_search_query('documentation and "API reference"')
-        expected = _and(_term("documentation"), _term("API reference"))
+        expected = _and(_term("documentation"), _quoted("API reference"))
         self.assertEqual(result, expected)
 
         # Quoted string with NOT
         result = parse_search_query('programming and not "bad practices"')
-        expected = _and(_term("programming"), _not(_term("bad practices")))
+        expected = _and(_term("programming"), _not(_quoted("bad practices")))
         self.assertEqual(result, expected)
 
     def test_multiple_quoted_strings(self):
         result = parse_search_query('"hello world" and "goodbye moon"')
-        expected = _and(_term("hello world"), _term("goodbye moon"))
+        expected = _and(_quoted("hello world"), _quoted("goodbye moon"))
         self.assertEqual(result, expected)
 
     def test_quoted_strings_with_parentheses(self):
         result = parse_search_query('("good morning" or "good evening") and coffee')
         expected = _and(
-            _or(_term("good morning"), _term("good evening")), _term("coffee")
+            _or(_quoted("good morning"), _quoted("good evening")), _term("coffee")
         )
         self.assertEqual(result, expected)
 
     def test_escaped_quotes_in_terms(self):
         result = parse_search_query('"say \\"hello\\""')
-        expected = _term('say "hello"')
+        expected = _quoted('say "hello"')
         self.assertEqual(result, expected)
 
     def test_tags(self):
@@ -559,7 +563,7 @@ class SearchQueryParserTest(TestCase):
 
     def test_tags_with_quoted_strings(self):
         result = parse_search_query('"machine learning" and #python')
-        expected = _and(_term("machine learning"), _tag("python"))
+        expected = _and(_quoted("machine learning"), _tag("python"))
         self.assertEqual(result, expected)
 
     def test_tags_with_parentheses(self):
@@ -610,7 +614,7 @@ class SearchQueryParserTest(TestCase):
 
     def test_special_keywords_with_quoted_strings(self):
         result = parse_search_query('"machine learning" and !unread')
-        expected = _and(_term("machine learning"), _keyword("unread"))
+        expected = _and(_quoted("machine learning"), _keyword("unread"))
         self.assertEqual(result, expected)
 
     def test_special_keywords_with_parentheses(self):
@@ -622,7 +626,7 @@ class SearchQueryParserTest(TestCase):
 
     def test_special_keywords_within_quoted_string(self):
         result = parse_search_query("'!unread and !untagged'")
-        expected = _term("!unread and !untagged")
+        expected = _quoted("!unread and !untagged")
         self.assertEqual(result, expected)
 
     def test_implicit_and_basic(self):
@@ -655,12 +659,14 @@ class SearchQueryParserTest(TestCase):
     def test_implicit_and_with_quoted_strings(self):
         # Implicit AND with quoted strings
         result = parse_search_query('"machine learning" tutorial')
-        expected = _and(_term("machine learning"), _term("tutorial"))
+        expected = _and(_quoted("machine learning"), _term("tutorial"))
         self.assertEqual(result, expected)
 
         # Mixed types with implicit AND
         result = parse_search_query('"deep learning" #python tutorial')
-        expected = _and(_and(_term("deep learning"), _tag("python")), _term("tutorial"))
+        expected = _and(
+            _and(_quoted("deep learning"), _tag("python")), _term("tutorial")
+        )
         self.assertEqual(result, expected)
 
     def test_implicit_and_with_explicit_operators(self):
@@ -774,10 +780,10 @@ class SearchQueryParserTest(TestCase):
                 '"machine learning" and (python or r) and not "deep learning"',
                 _and(
                     _and(
-                        _term("machine learning"),
+                        _quoted("machine learning"),
                         _or(_term("python"), _term("r")),
                     ),
-                    _not(_term("deep learning")),
+                    _not(_quoted("deep learning")),
                 ),
             ),
             (
@@ -934,6 +940,36 @@ class ExpressionToStringTest(TestCase):
                 result = expression_to_string(ast)
                 ast2 = parse_search_query(result)
                 self.assertEqual(ast, ast2)
+
+
+class QuotedTermTest(TestCase):
+    def test_closed_quotes_are_marked_as_quoted(self):
+        for query in ['"cat"', "'cat'"]:
+            with self.subTest(query=query):
+                self.assertEqual(parse_search_query(query), _quoted("cat"))
+
+    def test_unquoted_and_unclosed_quotes_are_not_marked_as_quoted(self):
+        for query in ["cat", '"cat', "'cat", '"cat\\"']:
+            with self.subTest(query=query):
+                self.assertFalse(parse_search_query(query).quoted)
+
+    def test_strip_tag_keeps_quotes(self):
+        cases = [
+            ('"cat" #books', '"cat"'),
+            ("'cat' #books", '"cat"'),
+            ('"and" or "not" or "or" #books', '"and" or "not" or "or"'),
+            ('not "cat" #books', 'not "cat"'),
+            ('"a\\\\b" #books', '"a\\\\b"'),
+            ("cat #books", "cat"),
+        ]
+        for query, expected in cases:
+            with self.subTest(query=query):
+                result = strip_tag_from_query(query, "books")
+                self.assertEqual(result, expected)
+                self.assertEqual(
+                    parse_search_query(result),
+                    parse_search_query(expected),
+                )
 
 
 class StripTagFromQueryTest(TestCase):

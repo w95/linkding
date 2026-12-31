@@ -11,6 +11,7 @@ Every search query is made up of one or more expressions. An expression can be a
 | Expression   | Example                            | Description                                                |
 |--------------|------------------------------------|------------------------------------------------------------|
 | Word         | `history`                          | Search for a single word in title, description, notes, URL |
+| Whole word   | `"cat"`                            | Search for a whole word by enclosing it in quotes          |
 | Phrase       | `"history of rome"`                | Search for an exact phrase by enclosing it in quotes       |
 | Tag          | `#book`                            | Search for a tag                                           |
 | AND operator | `#history and #book`               | Both expressions must match                                |
@@ -30,7 +31,17 @@ history and rome and #book
 Some additional rules to keep in mind:
 - Words, phrases, tags, and operators are all case-insensitive.
 - Tags must be prefixed with a `#` symbol. If the *lax* tag search mode is enabled in the settings, the `#` prefix is optional. In that case searching for a word will return both bookmarks containing that word or bookmarks tagged with that word.
-- An operator (`and`, `or`, `not`) can not be used as a search term as such. To explicitly search for these words, use a phrase: `"beyond good and evil"`, `"good or bad"`, `"not found"`.
+- An operator (`and`, `or`, `not`) can not be used as a search term as such. To explicitly search for these words, enclose them in quotes, either alone or as part of a phrase: `"and"`, `"good or bad"`, `"not found"`.
+
+## Whole Words
+
+A word without quotes also matches longer words that contain it: `cat` finds "category". Put a single word in double or single quotes to find only that whole word: `"cat"` or `'cat'` finds "cat", "Cat." or "cat-food", but not "category" or "concat". Spaces, punctuation, hyphens, underscores and slashes separate words, while letters and digits directly next to the word make it part of a longer one. Signs within the quotes are searched literally, for example `"c++"` or `"node.js"`.
+
+- Quoted text containing spaces is a phrase, which still matches inside longer words. To get partial matches for a single word, remove the quotes.
+- Related word forms are not found: `"cat"` does not find "cats".
+- In languages written without spaces, such as Chinese or Japanese, search without quotes.
+- In *lax* tag search mode, a quoted word also finds bookmarks that have a tag of exactly that name.
+- Legacy search and the search terms of bundles are not affected. Saving a quoted search as a bundle does not keep whole-word matching.
 
 ## Examples
 

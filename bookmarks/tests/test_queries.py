@@ -1864,6 +1864,120 @@ class QueriesAdvancedSearchTestCase(TestCase, BookmarkFactoryMixin):
         self.assertCountEqual(list(query), [])
 
 
+class QueriesWholeWordSearchTestCase(TestCase, BookmarkFactoryMixin):
+    def setUp(self):
+        self.user = self.get_or_create_test_user()
+        self.profile = self.user.profile
+
+    def assertSearch(self, q: str, expected: list):
+        query = queries.query_bookmarks(self.user, self.profile, BookmarkSearch(q=q))
+        self.assertCountEqual(list(query), expected)
+
+    def test_quoted_word_matches_only_whole_word(self):
+        matches = [
+            self.setup_bookmark(title=title)
+            for title in [
+                "cat",
+                "A CAT sat",
+                "cat-food",
+                "my_cat_",
+                "a/cat/b",
+                "The cat.",
+                "category and cat",
+                "catcat cat",
+            ]
+        ]
+        others = [
+            self.setup_bookmark(title=title)
+            for title in [
+                "category",
+                "concat",
+                "cat2",
+                "2cat",
+                "écat",
+                "caté",
+                "cate\u0301",
+                "cat\u0301",
+                "cats",
+            ]
+        ]
+
+        self.assertSearch('"cat"', matches)
+        self.assertSearch("'cat'", matches)
+        self.assertSearch("cat", matches + others)
+        self.assertSearch('"cat', matches + others)
+        self.assertSearch('not "cat"', others)
+
+    def test_quoted_word_searches_all_fields(self):
+        matches = [
+            self.setup_bookmark(title="a cat"),
+            self.setup_bookmark(description="a cat"),
+            self.setup_bookmark(notes="a cat"),
+            self.setup_bookmark(url="https://example.com/cat"),
+        ]
+        self.setup_bookmark(title="category", description="concat", notes="cats")
+
+        self.assertSearch('"cat"', matches)
+
+    def test_quoted_signs_are_literal(self):
+        cpp = self.setup_bookmark(title="Learn C++ now")
+        self.setup_bookmark(title="c++11")
+        node = self.setup_bookmark(title="node.js")
+        self.setup_bookmark(title="nodexjs")
+
+        self.assertSearch('"c++"', [cpp])
+        self.assertSearch('"node.js"', [node])
+        for sign in ["*", "(x", "[", "\\\\", "?", "$", "%", "_", "|", "{2}"]:
+            with self.subTest(sign=sign):
+                self.assertSearch(f'"{sign}"', [])
+
+    def test_quoted_word_ignores_case_of_non_ascii_letters(self):
+        bookmark = self.setup_bookmark(title="Äpfel kaufen")
+
+        self.assertSearch('"äpfel"', [bookmark])
+
+    def test_quoted_phrases_match_substrings(self):
+        bookmark = self.setup_bookmark(title="bobcat food category")
+
+        self.assertSearch('"cat food"', [bookmark])
+        self.assertSearch('" cat"', [bookmark])
+        self.assertSearch('"food "', [bookmark])
+        self.assertSearch('""', [bookmark])
+
+    def test_quoted_words_with_operators(self):
+        cat = self.setup_bookmark(title="cat")
+        dog = self.setup_bookmark(title="dog")
+        both = self.setup_bookmark(title="cat dog")
+        longer = self.setup_bookmark(title="category dogma")
+
+        self.assertSearch('"cat" and "dog"', [both])
+        self.assertSearch('"cat" or "dog"', [cat, dog, both])
+        self.assertSearch('not ("cat" or "dog")', [longer])
+
+    def test_lax_tag_search_matches_exact_tag_name(self):
+        self.profile.tag_search = self.profile.TAG_SEARCH_LAX
+        self.profile.save()
+        tagged = self.setup_bookmark(tags=[self.setup_tag(name="Cat")])
+        self.setup_bookmark(tags=[self.setup_tag(name="category")])
+
+        self.assertSearch('"cat"', [tagged])
+
+    def test_legacy_search_and_bundles_treat_quotes_as_characters(self):
+        self.setup_bookmark(title="cat")
+        quoted = self.setup_bookmark(title='a "cat"egory')
+        longer = self.setup_bookmark(title='con"cat"')
+
+        bundle = self.setup_bundle(search='"cat"')
+        query = queries.query_bookmarks(
+            self.user, self.profile, BookmarkSearch(q="", bundle=bundle)
+        )
+        self.assertCountEqual(list(query), [quoted, longer])
+
+        self.profile.legacy_search = True
+        self.profile.save()
+        self.assertSearch('"cat"', [quoted, longer])
+
+
 class GetTagsForQueryTestCase(TestCase, BookmarkFactoryMixin):
     def setUp(self):
         self.user = self.get_or_create_test_user()
