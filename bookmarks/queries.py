@@ -50,7 +50,10 @@ def query_bookmarks(
     profile: UserProfile,
     search: BookmarkSearch,
 ) -> QuerySet:
-    return _base_bookmarks_query(user, profile, search).filter(is_archived=False)
+    query_set = _base_bookmarks_query(user, profile, search)
+    if search.archived != BookmarkSearch.FILTER_ARCHIVED_INCLUDE:
+        query_set = query_set.filter(is_archived=False)
+    return query_set
 
 
 def query_archived_bookmarks(

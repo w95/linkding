@@ -240,6 +240,7 @@ class BookmarkListContext:
             user_profile.mark_as_read_without_confirmation
         )
         self.collapse_side_panel = user_profile.collapse_side_panel
+        self.show_archived_label = False
         self.is_preview = False
         self.snapshot_feature_enabled = settings.LD_ENABLE_SNAPSHOTS
 
@@ -273,6 +274,13 @@ class ActiveBookmarkListContext(BookmarkListContext):
     bulk_edit_enabled = True
     bulk_edit_disabled_actions = "bulk_unarchive"
     request_context = ActiveBookmarksContext
+
+    def __init__(self, request: HttpRequest, search: BookmarkSearch) -> None:
+        super().__init__(request, search)
+        if search.archived == BookmarkSearch.FILTER_ARCHIVED_INCLUDE:
+            # The list mixes both kinds, so offer both actions and mark archived
+            self.bulk_edit_disabled_actions = ""
+            self.show_archived_label = True
 
 
 class ArchivedBookmarkListContext(BookmarkListContext):
