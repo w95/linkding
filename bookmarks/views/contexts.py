@@ -116,14 +116,22 @@ class SharedBookmarksContext(RequestContext):
         user = User.objects.filter(username=search.user).first()
         public_only = not self.request.user.is_authenticated
         return queries.query_shared_bookmarks(
-            user, self.request.user_profile, search, public_only
+            user,
+            self.request.user_profile,
+            search,
+            public_only,
+            viewer=self.request.user,
         )
 
     def get_tag_query_set(self, search: BookmarkSearch):
         user = User.objects.filter(username=search.user).first()
         public_only = not self.request.user.is_authenticated
         return queries.query_shared_bookmark_tags(
-            user, self.request.user_profile, search, public_only
+            user,
+            self.request.user_profile,
+            search,
+            public_only,
+            viewer=self.request.user,
         )
 
 
@@ -139,6 +147,9 @@ class BookmarkItem:
 
         is_editable = bookmark.owner == user
         self.is_editable = is_editable
+        self.is_broken = (
+            is_editable and bookmark.link_status == Bookmark.LINK_STATUS_BROKEN
+        )
 
         self.id = bookmark.id
         self.url = bookmark.url
@@ -243,6 +254,7 @@ class BookmarkListContext:
         self.show_archived_label = False
         self.is_preview = False
         self.snapshot_feature_enabled = settings.LD_ENABLE_SNAPSHOTS
+        self.link_check_feature_enabled = not settings.LD_DISABLE_BACKGROUND_TASKS
 
     @staticmethod
     def generate_return_url(search: BookmarkSearch, base_url: str, page: int = None):
@@ -677,7 +689,7 @@ class UserListContext:
     def __init__(self, request: HttpRequest, search: BookmarkSearch) -> None:
         public_only = not request.user.is_authenticated
         users = queries.query_shared_bookmark_users(
-            request.user_profile, search, public_only
+            request.user_profile, search, public_only, viewer=request.user
         )
         users = sorted(users, key=lambda x: str.lower(x.username))
         self.form = BookmarkSearchForm(search, editable_fields=["user"], users=users)

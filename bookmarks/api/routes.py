@@ -26,7 +26,14 @@ from bookmarks.models import (
     Tag,
     User,
 )
-from bookmarks.services import assets, auto_tagging, bookmarks, bundles, website_loader
+from bookmarks.services import (
+    assets,
+    auto_tagging,
+    bookmarks,
+    bundles,
+    link_checker,
+    website_loader,
+)
 from bookmarks.type_defs import HttpRequest
 from bookmarks.views import access
 
@@ -67,7 +74,11 @@ class BookmarkViewSet(
             user = User.objects.filter(username=search.user).first()
             public_only = not self.request.user.is_authenticated
             return queries.query_shared_bookmarks(
-                user, self.request.user_profile, search, public_only
+                user,
+                self.request.user_profile,
+                search,
+                public_only,
+                viewer=self.request.user,
             )
 
         # For single entity actions return user owned bookmarks
@@ -111,6 +122,14 @@ class BookmarkViewSet(
         bookmark = self.get_object()
         bookmarks.unarchive_bookmark(bookmark)
         return Response(status=status.HTTP_204_NO_CONTENT)
+
+    @action(methods=["post"], detail=True)
+    def check_link(self, request: HttpRequest, pk):
+        bookmark = self.get_object()
+        # Runs within the request, so it also works without background tasks
+        link_checker.check_bookmark(bookmark)
+        bookmark.refresh_from_db()
+        return Response(self.get_serializer(bookmark).data)
 
     @action(methods=["get"], detail=False)
     def check(self, request: HttpRequest):

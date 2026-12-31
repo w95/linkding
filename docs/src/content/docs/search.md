@@ -35,6 +35,23 @@ Some additional rules to keep in mind:
 - Tags must be prefixed with a `#` symbol. If the *lax* tag search mode is enabled in the settings, the `#` prefix is optional. In that case searching for a word will return both bookmarks containing that word or bookmarks tagged with that word.
 - An operator (`and`, `or`, `not`) can not be used as a search term as such. To explicitly search for these words, enclose them in quotes, either alone or as part of a phrase: `"and"`, `"good or bad"`, `"not found"`.
 
+## Special Keywords
+
+| Keyword     | Description                                                                       |
+|-------------|-----------------------------------------------------------------------------------|
+| `!unread`   | Unread bookmarks                                                                  |
+| `!untagged` | Bookmarks without tags                                                            |
+| `!broken`   | Your bookmarks whose link is marked as broken, never bookmarks of other users     |
+
+Keywords can be combined with other expressions, for example `!broken and #book`.
+
+To find and remove dead links, select bookmarks, choose "Check links" in the bulk edit bar and execute it. The links are
+checked gradually in the background, so reload the page later to see the results. Then search for `!broken`, select all
+bookmarks and delete them. "Check links" is not available if background tasks are disabled. Links are never checked
+automatically.
+
+Keywords are not supported in the search terms of bundles.
+
 ## Whole Words
 
 A word without quotes also matches longer words that contain it: `cat` finds "category". Put a single word in double or single quotes to find only that whole word: `"cat"` or `'cat'` finds "cat", "Cat." or "cat-food", but not "category" or "concat". Spaces, punctuation, hyphens, underscores and slashes separate words, while letters and digits directly next to the word make it part of a longer one. Signs within the quotes are searched literally, for example `"c++"` or `"node.js"`.

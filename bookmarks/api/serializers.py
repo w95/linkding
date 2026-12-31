@@ -1,5 +1,6 @@
 from django.db.models import prefetch_related_objects
 from django.templatetags.static import static
+from django.utils import timezone
 from rest_framework import serializers
 from rest_framework.serializers import ListSerializer
 
@@ -33,6 +34,15 @@ class BookmarkListSerializer(ListSerializer):
 class EmtpyField(serializers.ReadOnlyField):
     def to_representation(self, value):
         return None
+
+
+class LinkStatusField(serializers.ChoiceField):
+    def get_value(self, dictionary):
+        # Reject empty strings in form data as well, instead of treating them
+        # like null
+        if dictionary.get(self.field_name) == "":
+            return ""
+        return super().get_value(dictionary)
 
 
 class BookmarkBundleSerializer(serializers.ModelSerializer):
@@ -83,6 +93,8 @@ class BookmarkSerializer(serializers.ModelSerializer):
             "date_modified",
             "website_title",
             "website_description",
+            "link_status",
+            "link_checked_at",
         ]
         read_only_fields = [
             "web_archive_snapshot_url",
@@ -91,6 +103,7 @@ class BookmarkSerializer(serializers.ModelSerializer):
             "tag_names",
             "website_title",
             "website_description",
+            "link_checked_at",
         ]
         list_serializer_class = BookmarkListSerializer
 
@@ -106,6 +119,18 @@ class BookmarkSerializer(serializers.ModelSerializer):
     # these are optional
     date_added = serializers.DateTimeField(required=False)
     date_modified = serializers.DateTimeField(required=False)
+    link_status = LinkStatusField(
+        choices=Bookmark.LINK_STATUS_CHOICES, required=False, allow_null=True
+    )
+
+    def to_representation(self, instance: Bookmark):
+        data = super().to_representation(instance)
+        # Link status is private to the owner of the bookmark
+        request = self.context.get("request")
+        if not request or request.user.id != instance.owner_id:
+            data["link_status"] = None
+            data["link_checked_at"] = None
+        return data
 
     def get_favicon_url(self, obj: Bookmark):
         if not obj.favicon_file:
@@ -132,6 +157,8 @@ class BookmarkSerializer(serializers.ModelSerializer):
     def create(self, validated_data):
         tag_names = validated_data.pop("tag_names", [])
         tag_string = build_tag_string(tag_names)
+        # Link status can only be set on existing bookmarks
+        validated_data.pop("link_status", None)
         bookmark = Bookmark(**validated_data)
 
         disable_scraping = self.context.get("disable_scraping", False)
@@ -153,12 +180,25 @@ class BookmarkSerializer(serializers.ModelSerializer):
     def update(self, instance: Bookmark, validated_data):
         tag_names = validated_data.pop("tag_names", instance.tag_names)
         tag_string = build_tag_string(tag_names)
+        set_link_status = "link_status" in validated_data
+        link_status = validated_data.pop("link_status", None)
 
         for field_name, field in self.fields.items():
             if not field.read_only and field_name in validated_data:
                 setattr(instance, field_name, validated_data[field_name])
 
-        return bookmarks.update_bookmark(instance, tag_string, self.context["user"])
+        bookmark = bookmarks.update_bookmark(instance, tag_string, self.context["user"])
+
+        # Applied after saving, as changing the URL clears the link status
+        if set_link_status:
+            bookmark.link_status = link_status
+            bookmark.link_checked_at = timezone.now() if link_status else None
+            Bookmark.objects.filter(pk=bookmark.pk).update(
+                link_status=bookmark.link_status,
+                link_checked_at=bookmark.link_checked_at,
+            )
+
+        return bookmark
 
     def validate(self, attrs):
         # When creating a bookmark, the service logic prevents duplicate URLs by

@@ -17,6 +17,9 @@ except Exception as exc:
     logging.exception(exc)
     app_version = ""
 
+# Stays well below SQLite's default limit of 32766 parameters per statement
+ID_BATCH_SIZE = 10_000
+
 
 def unique(elements, key):
     return list({key(element): element for element in elements}.values())

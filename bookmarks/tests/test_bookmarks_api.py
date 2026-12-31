@@ -78,6 +78,12 @@ class BookmarksApiTestCase(LinkdingApiTestCase, BookmarkFactoryMixin):
             )
             expectation["website_title"] = None
             expectation["website_description"] = None
+            expectation["link_status"] = bookmark.link_status
+            expectation["link_checked_at"] = (
+                bookmark.link_checked_at.isoformat().replace("+00:00", "Z")
+                if bookmark.link_checked_at
+                else None
+            )
             expectations.append(expectation)
 
         for data in data_list:
