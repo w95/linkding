@@ -534,6 +534,45 @@ class BookmarkIndexViewTestCase(
             },
         )
 
+    def test_random_sort_is_offered_and_selected(self):
+        response = self.client.get(reverse("linkding:bookmarks.index"))
+        self.assertInHTML(
+            '<option value="random">Random</option>', response.content.decode()
+        )
+
+        response = self.client.get(reverse("linkding:bookmarks.index") + "?sort=random")
+        self.assertInHTML(
+            '<option value="random" selected>Random</option>',
+            response.content.decode(),
+        )
+
+    def test_apply_and_save_random_sort(self):
+        url = reverse("linkding:bookmarks.index")
+
+        response = self.client.post(url, {"sort": BookmarkSearch.SORT_RANDOM})
+        self.assertEqual(response.url, url + "?sort=random")
+
+        for sort in [BookmarkSearch.SORT_RANDOM, BookmarkSearch.SORT_TITLE_ASC]:
+            self.client.post(url, {"save": "", "sort": sort})
+            self.user.profile.refresh_from_db()
+            self.assertEqual(self.user.profile.search_preferences["sort"], sort)
+
+    def test_random_sort_pages_have_no_duplicates_or_gaps(self):
+        profile = self.user.profile
+        profile.items_per_page = 10
+        profile.save()
+        bookmarks = self.setup_numbered_bookmarks(20)
+
+        titles = []
+        for page in [1, 2]:
+            response = self.client.get(
+                reverse("linkding:bookmarks.index") + f"?sort=random&page={page}"
+            )
+            items = response.context["bookmark_list"].items
+            titles += [item.title for item in items]
+
+        self.assertCountEqual(titles, [bookmark.title for bookmark in bookmarks])
+
     def test_url_encode_bookmark_actions_url(self):
         url = reverse("linkding:bookmarks.index") + "?q=%23foo"
         response = self.client.get(url)

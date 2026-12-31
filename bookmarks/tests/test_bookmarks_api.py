@@ -36,6 +36,11 @@ class BookmarksApiTestCase(LinkdingApiTestCase, BookmarkFactoryMixin):
         self.api_token = self.setup_api_token()
         self.client.credentials(HTTP_AUTHORIZATION="Token " + self.api_token.key)
 
+    def enable_sharing(self):
+        profile = self.get_or_create_test_user().profile
+        profile.enable_sharing = True
+        profile.save()
+
     def assertBookmarkListEqual(self, data_list, bookmarks):
         expectations = []
         for bookmark in bookmarks:
@@ -216,6 +221,27 @@ class BookmarksApiTestCase(LinkdingApiTestCase, BookmarkFactoryMixin):
             expected_status_code=status.HTTP_200_OK,
         )
         self.assertBookmarkListEqual(response.data["results"], bookmarks)
+
+    def test_list_bookmarks_with_random_sort_can_be_paged(self):
+        self.authenticate()
+        self.enable_sharing()
+        active = self.setup_numbered_bookmarks(10, shared=True)
+        archived = self.setup_numbered_bookmarks(10, archived=True)
+
+        endpoints = [
+            ("linkding:bookmark-list", active),
+            ("linkding:bookmark-archived", archived),
+            ("linkding:bookmark-shared", active),
+        ]
+        for url_name, expected in endpoints:
+            ids = []
+            for offset in range(0, 12, 3):
+                response = self.get(
+                    reverse(url_name) + f"?sort=random&limit=3&offset={offset}",
+                    expected_status_code=status.HTTP_200_OK,
+                )
+                ids += [item["id"] for item in response.data["results"]]
+            self.assertCountEqual(ids, [bookmark.id for bookmark in expected])
 
     def test_list_archived_bookmarks_does_not_return_unarchived_bookmarks(self):
         self.authenticate()
