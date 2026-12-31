@@ -128,8 +128,15 @@ class SharedBookmarksFeed(BaseBookmarksFeed):
 
 
 class PublicSharedBookmarksFeed(BaseBookmarksFeed):
-    title = "Public shared bookmarks"
     description = "All public shared bookmarks"
+
+    def title(self, context: FeedContext):
+        # Only name users whose bookmarks are public, so that the title does not
+        # reveal whether other accounts exist
+        user = resolve_user(BookmarkSearch(user=context.request.GET.get("user", "")))
+        if user and user.profile.enable_sharing and user.profile.enable_public_sharing:
+            return f"Public shared bookmarks by {sanitize(user.username)}"
+        return "Public shared bookmarks"
 
     def get_object(self, request):
         return super().get_object(request, None)
