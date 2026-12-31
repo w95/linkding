@@ -211,6 +211,8 @@ def _import_batch(
             "description",
             "notes",
             "owner",
+            "link_status",
+            "link_checked_at",
         ],
     )
     # Bulk insert new bookmarks into DB
@@ -258,6 +260,11 @@ def _import_batch(
 def _copy_bookmark_data(
     netscape_bookmark: NetscapeBookmark, bookmark: Bookmark, options: ImportOptions
 ):
+    # A link check result only applies to the URL that was checked. Bulk updates
+    # skip Bookmark.save(), so this needs to be handled here
+    if bookmark.url != netscape_bookmark.href:
+        bookmark.link_status = None
+        bookmark.link_checked_at = None
     bookmark.url = netscape_bookmark.href
     bookmark.url_normalized = netscape_bookmark.href_normalized
     if netscape_bookmark.date_added:

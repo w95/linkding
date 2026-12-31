@@ -54,6 +54,7 @@ logger = logging.getLogger(__name__)
 
 # Re-exported so that callers do not need to import requests themselves
 RequestException = requests.RequestException
+ConnectionError = requests.ConnectionError
 
 SETTING_NAME = "LD_ALLOWED_INTERNAL_HOSTS"
 ALLOW_ALL = "*"

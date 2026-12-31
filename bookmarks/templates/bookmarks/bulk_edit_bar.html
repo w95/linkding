@@ -24,6 +24,7 @@
     {% endif %}
     <option value="bulk_refresh">Refresh from website</option>
     {% if bookmark_list.snapshot_feature_enabled %}<option value="bulk_snapshot">Create HTML snapshot</option>{% endif %}
+    {% if bookmark_list.link_check_feature_enabled %}<option value="bulk_check_links">Check links</option>{% endif %}
   </select>
   <label class="bulk-replace-old" for="bulk-old-tag">Old tag</label>
   <ld-tag-autocomplete class="bulk-replace-old"

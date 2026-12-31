@@ -50,7 +50,7 @@ def query_bookmarks(
     profile: UserProfile,
     search: BookmarkSearch,
 ) -> QuerySet:
-    query_set = _base_bookmarks_query(user, profile, search)
+    query_set = _base_bookmarks_query(user, profile, search, viewer=user)
     if search.archived != BookmarkSearch.FILTER_ARCHIVED_INCLUDE:
         query_set = query_set.filter(is_archived=False)
     return query_set
@@ -59,7 +59,9 @@ def query_bookmarks(
 def query_archived_bookmarks(
     user: User, profile: UserProfile, search: BookmarkSearch
 ) -> QuerySet:
-    return _base_bookmarks_query(user, profile, search).filter(is_archived=True)
+    return _base_bookmarks_query(user, profile, search, viewer=user).filter(
+        is_archived=True
+    )
 
 
 def query_shared_bookmarks(
@@ -67,12 +69,16 @@ def query_shared_bookmarks(
     profile: UserProfile,
     search: BookmarkSearch,
     public_only: bool,
+    viewer: User | None = None,
 ) -> QuerySet:
+    """
+    The user argument filters by owner, the viewer is the user who is searching.
+    """
     conditions = Q(shared=True) & Q(owner__profile__enable_sharing=True)
     if public_only:
         conditions = conditions & Q(owner__profile__enable_public_sharing=True)
 
-    return _base_bookmarks_query(user, profile, search).filter(conditions)
+    return _base_bookmarks_query(user, profile, search, viewer).filter(conditions)
 
 
 def _whole_word_q(field: str, word: str) -> Q:
@@ -108,7 +114,16 @@ def _term_q(term: TermExpression) -> Q:
     return conditions
 
 
-def _convert_ast_to_q_object(ast_node: SearchExpression, profile: UserProfile) -> Q:
+def _broken_q(viewer: User | None) -> Q:
+    """Link status is private, so only match bookmarks owned by the viewer."""
+    if viewer is None or not viewer.is_authenticated:
+        return Q(pk__in=[])
+    return Q(link_status=Bookmark.LINK_STATUS_BROKEN, owner=viewer)
+
+
+def _convert_ast_to_q_object(
+    ast_node: SearchExpression, profile: UserProfile, viewer: User | None
+) -> Q:
     if isinstance(ast_node, TermExpression):
         conditions = _term_q(ast_node)
 
@@ -138,25 +153,27 @@ def _convert_ast_to_q_object(ast_node: SearchExpression, profile: UserProfile) -
             return Q(unread=True)
         elif ast_node.keyword.lower() == "untagged":
             return Q(tags=None)
+        elif ast_node.keyword.lower() == "broken":
+            return _broken_q(viewer)
         else:
             # Unknown keyword, return empty Q object (matches all)
             return Q()
 
     elif isinstance(ast_node, AndExpression):
         # Combine left and right with AND
-        left_q = _convert_ast_to_q_object(ast_node.left, profile)
-        right_q = _convert_ast_to_q_object(ast_node.right, profile)
+        left_q = _convert_ast_to_q_object(ast_node.left, profile, viewer)
+        right_q = _convert_ast_to_q_object(ast_node.right, profile, viewer)
         return left_q & right_q
 
     elif isinstance(ast_node, OrExpression):
         # Combine left and right with OR
-        left_q = _convert_ast_to_q_object(ast_node.left, profile)
-        right_q = _convert_ast_to_q_object(ast_node.right, profile)
+        left_q = _convert_ast_to_q_object(ast_node.left, profile, viewer)
+        right_q = _convert_ast_to_q_object(ast_node.right, profile, viewer)
         return left_q | right_q
 
     elif isinstance(ast_node, NotExpression):
         # Negate the operand
-        operand_q = _convert_ast_to_q_object(ast_node.operand, profile)
+        operand_q = _convert_ast_to_q_object(ast_node.operand, profile, viewer)
         return ~operand_q
 
     else:
@@ -165,14 +182,17 @@ def _convert_ast_to_q_object(ast_node: SearchExpression, profile: UserProfile) -
 
 
 def _filter_search_query(
-    query_set: QuerySet, query_string: str, profile: UserProfile
+    query_set: QuerySet,
+    query_string: str,
+    profile: UserProfile,
+    viewer: User | None,
 ) -> QuerySet:
     """New search filtering logic using logical expressions."""
 
     try:
         ast = parse_search_query(query_string)
         if ast:
-            search_query = _convert_ast_to_q_object(ast, profile)
+            search_query = _convert_ast_to_q_object(ast, profile, viewer)
             query_set = query_set.filter(search_query)
     except SearchQueryParseError:
         # If the query cannot be parsed, return zero results
@@ -182,7 +202,10 @@ def _filter_search_query(
 
 
 def _filter_search_query_legacy(
-    query_set: QuerySet, query_string: str, profile: UserProfile
+    query_set: QuerySet,
+    query_string: str,
+    profile: UserProfile,
+    viewer: User | None,
 ) -> QuerySet:
     """Legacy search filtering logic where everything is just combined with AND."""
 
@@ -214,6 +237,8 @@ def _filter_search_query_legacy(
     # Legacy unread bookmarks filter from query
     if query["unread"]:
         query_set = query_set.filter(unread=True)
+    if query["broken"]:
+        query_set = query_set.filter(_broken_q(viewer))
 
     return query_set
 
@@ -273,6 +298,7 @@ def _base_bookmarks_query(
     user: User | None,
     profile: UserProfile,
     search: BookmarkSearch,
+    viewer: User | None,
 ) -> QuerySet:
     query_set = Bookmark.objects
 
@@ -294,9 +320,9 @@ def _base_bookmarks_query(
 
     # Filter by search query
     if profile.legacy_search:
-        query_set = _filter_search_query_legacy(query_set, search.q, profile)
+        query_set = _filter_search_query_legacy(query_set, search.q, profile, viewer)
     else:
-        query_set = _filter_search_query(query_set, search.q, profile)
+        query_set = _filter_search_query(query_set, search.q, profile, viewer)
 
     # Unread filter from bookmark search
     if search.unread == BookmarkSearch.FILTER_UNREAD_YES:
@@ -386,8 +412,9 @@ def query_shared_bookmark_tags(
     profile: UserProfile,
     search: BookmarkSearch,
     public_only: bool,
+    viewer: User | None = None,
 ) -> QuerySet:
-    bookmarks_query = query_shared_bookmarks(user, profile, search, public_only)
+    bookmarks_query = query_shared_bookmarks(user, profile, search, public_only, viewer)
 
     query_set = Tag.objects.filter(bookmark__in=bookmarks_query)
 
@@ -395,9 +422,12 @@ def query_shared_bookmark_tags(
 
 
 def query_shared_bookmark_users(
-    profile: UserProfile, search: BookmarkSearch, public_only: bool
+    profile: UserProfile,
+    search: BookmarkSearch,
+    public_only: bool,
+    viewer: User | None = None,
 ) -> QuerySet:
-    bookmarks_query = query_shared_bookmarks(None, profile, search, public_only)
+    bookmarks_query = query_shared_bookmarks(None, profile, search, public_only, viewer)
 
     query_set = User.objects.filter(bookmark__in=bookmarks_query)
 
@@ -453,8 +483,7 @@ def parse_query_string(query_string):
         query_string = ""
 
     # Split query into search terms and tags
-    keywords = query_string.strip().split(" ")
-    keywords = [word for word in keywords if word]
+    keywords = query_string.split()
 
     search_terms = [word for word in keywords if word[0] != "#" and word[0] != "!"]
     tag_names = [word[1:] for word in keywords if word[0] == "#"]
@@ -463,10 +492,14 @@ def parse_query_string(query_string):
     # Special search commands
     untagged = "!untagged" in keywords
     unread = "!unread" in keywords
+    # Ignoring case, like the new search. Otherwise "!Broken" would not filter at
+    # all, and selecting all results to delete them would delete every bookmark
+    broken = any(word.lower() == "!broken" for word in keywords)
 
     return {
         "search_terms": search_terms,
         "tag_names": tag_names,
         "untagged": untagged,
         "unread": unread,
+        "broken": broken,
     }

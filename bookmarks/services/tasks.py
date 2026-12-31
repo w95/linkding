@@ -11,8 +11,14 @@ from huey.exceptions import TaskLockedException
 from waybackpy.exceptions import TooManyRequestsError, WaybackError
 
 from bookmarks.models import Bookmark, BookmarkAsset, UserProfile
-from bookmarks.services import assets, favicon_loader, preview_image_loader
+from bookmarks.services import (
+    assets,
+    favicon_loader,
+    link_checker,
+    preview_image_loader,
+)
 from bookmarks.services.website_loader import DEFAULT_USER_AGENT, load_website_metadata
+from bookmarks.utils import ID_BATCH_SIZE
 
 logger = logging.getLogger(__name__)
 
@@ -24,7 +30,7 @@ logger = logging.getLogger(__name__)
 # Retry 3: 960
 # Retry 4: 3840
 # Retry 5: 15360
-def task(retries=5, retry_delay=15, retry_backoff=4):
+def task(retries=5, retry_delay=15, retry_backoff=4, priority=None):
     def deco(fn):
         @functools.wraps(fn)
         def inner(*args, **kwargs):
@@ -35,7 +41,12 @@ def task(retries=5, retry_delay=15, retry_backoff=4):
                 task.retry_delay *= retry_backoff
                 raise exc
 
-        return huey.task(retries=retries, retry_delay=retry_delay, context=True)(inner)
+        return huey.task(
+            retries=retries,
+            retry_delay=retry_delay,
+            priority=priority,
+            context=True,
+        )(inner)
 
     return deco
 
@@ -239,8 +250,35 @@ def _refresh_metadata_task(bookmark_id: int):
         bookmark.description = metadata.description
     bookmark.date_modified = timezone.now()
 
-    bookmark.save()
+    bookmark.save(update_fields=["title", "description", "date_modified"])
     logger.info(f"Successfully refreshed metadata for bookmark. url={bookmark.url}")
+
+
+def schedule_link_checks(user: User, bookmark_ids: list[int]):
+    if not settings.LD_DISABLE_BACKGROUND_TASKS and bookmark_ids:
+        _schedule_link_checks_task(user.id, bookmark_ids)
+
+
+@task()
+def _schedule_link_checks_task(user_id: int, bookmark_ids: list[int]):
+    for start in range(0, len(bookmark_ids), ID_BATCH_SIZE):
+        batch = bookmark_ids[start : start + ID_BATCH_SIZE]
+        owned_ids = Bookmark.objects.filter(owner_id=user_id, id__in=batch).values_list(
+            "id", flat=True
+        )
+        for bookmark_id in list(owned_ids):
+            _check_link_task(bookmark_id)
+
+
+# Low priority, so that checking many links does not delay other tasks
+@task(priority=-1)
+def _check_link_task(bookmark_id: int):
+    try:
+        bookmark = Bookmark.objects.get(id=bookmark_id)
+    except Bookmark.DoesNotExist:
+        return
+
+    link_checker.check_bookmark(bookmark)
 
 
 def is_html_snapshot_feature_active() -> bool:

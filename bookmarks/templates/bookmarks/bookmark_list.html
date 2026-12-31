@@ -31,6 +31,9 @@
               {% if bookmark_list.show_archived_label and bookmark_item.is_archived %}
                 <span class="archived-label">Archived</span>
               {% endif %}
+              {% if bookmark_item.is_broken %}
+                <span class="broken-label">Broken link</span>
+              {% endif %}
             </div>
             {% if bookmark_list.show_url %}
               <div class="url-path truncate">

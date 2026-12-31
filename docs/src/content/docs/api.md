@@ -66,7 +66,9 @@ Example response:
         "tag2"
       ],
       "date_added": "2020-09-26T09:46:23.006313Z",
-      "date_modified": "2020-09-26T16:01:14.275335Z"
+      "date_modified": "2020-09-26T16:01:14.275335Z",
+      "link_status": "ok",
+      "link_checked_at": "2020-09-27T08:12:45.104212Z"
     },
     ...
   ]
@@ -90,6 +92,29 @@ GET /api/bookmarks/<id>/
 ```
 
 Retrieves a single bookmark by ID.
+
+**Link status**
+
+Bookmarks have two fields that describe whether the link still works:
+
+- `link_status` - `"ok"`, `"broken"`, `"unknown"`, or `null` if the link has not been checked
+- `link_checked_at` - when the status was set, or `null`
+
+Both are only returned for your own bookmarks, for bookmarks of other users they are always `null`. Changing the URL of
+a bookmark clears both. Use `q=!broken` to list your broken bookmarks.
+
+**Check Link**
+
+```
+POST /api/bookmarks/<id>/check_link/
+```
+
+Checks whether the bookmarked URL still works, and returns the updated bookmark. The request only returns once the check
+has finished, which can take a while for slow websites. Only `link_status` and `link_checked_at` are changed.
+
+A link is only `"broken"` if the server answers with status 404 or 410, or if the domain does not exist. Anything that
+leaves it in doubt results in `"unknown"`, for example other error statuses, timeouts, connection errors, URLs that are
+not `http` or `https`, and internal addresses that linkding is not allowed to contact (see `LD_ALLOWED_INTERNAL_HOSTS`).
 
 **Check**
 
@@ -174,6 +199,10 @@ When using `PUT`, at least all required fields must be provided (currently only 
 When using `PATCH`, only the fields that should be updated need to be provided.
 Regardless which method is used, any field that is not provided is not modified.
 Tags are simply assigned using their names.
+
+`link_status` can be set to `"ok"`, `"broken"` or `"unknown"`, for example to correct a wrong result or to record the
+result of your own checker. Setting it to `null` clears both `link_status` and `link_checked_at`. It is ignored when
+creating a bookmark.
 
 Note that [auto tagging](/auto-tagging) rules are applied on every update: tags from
 matching rules are merged into `tag_names`, even if the request does not include that field.
@@ -442,7 +471,9 @@ Example response:
       "excluded_tags": "personal",
       "order": 0,
       "date_created": "2020-09-26T09:46:23.006313Z",
-      "date_modified": "2020-09-26T16:01:14.275335Z"
+      "date_modified": "2020-09-26T16:01:14.275335Z",
+      "link_status": "ok",
+      "link_checked_at": "2020-09-27T08:12:45.104212Z"
     },
     {
       "id": 2,

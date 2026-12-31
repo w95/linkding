@@ -51,6 +51,18 @@ def build_tag_string(tag_names: list[str], delimiter: str = ","):
 
 
 class Bookmark(models.Model):
+    LINK_STATUS_OK = "ok"
+    LINK_STATUS_BROKEN = "broken"
+    LINK_STATUS_UNKNOWN = "unknown"
+    LINK_STATUS_CHOICES = [
+        (LINK_STATUS_OK, "OK"),
+        (LINK_STATUS_BROKEN, "Broken"),
+        (LINK_STATUS_UNKNOWN, "Unknown"),
+    ]
+
+    # URL as stored in the database, used to detect URL changes when saving
+    _loaded_url = None
+
     url = models.CharField(max_length=2048, validators=[BookmarkURLValidator()])
     url_normalized = models.CharField(max_length=2048, blank=True, db_index=True)
     title = models.CharField(max_length=512, blank=True)
@@ -78,6 +90,10 @@ class Bookmark(models.Model):
         blank=True,
         related_name="latest_snapshot",
     )
+    link_status = models.CharField(
+        max_length=16, choices=LINK_STATUS_CHOICES, null=True, blank=True
+    )
+    link_checked_at = models.DateTimeField(null=True, blank=True)
 
     @property
     def resolved_title(self):
@@ -95,9 +111,41 @@ class Bookmark(models.Model):
         names = [tag.name for tag in self.tags.all()]
         return sorted(names)
 
+    @classmethod
+    def from_db(cls, db, field_names, values, *args, **kwargs):
+        instance = super().from_db(db, field_names, values, *args, **kwargs)
+        # Do not load the URL if it is deferred
+        instance._loaded_url = instance.__dict__.get("url")
+        return instance
+
+    def refresh_from_db(self, using=None, fields=None, **kwargs):
+        fields = None if fields is None else list(fields)
+        super().refresh_from_db(using=using, fields=fields, **kwargs)
+        if fields is None or "url" in fields:
+            self._loaded_url = self.__dict__.get("url")
+
     def save(self, *args, **kwargs):
         self.url_normalized = normalize_url(self.url)
+
+        update_fields = kwargs.get("update_fields")
+        if update_fields is not None:
+            update_fields = set(update_fields)
+        saves_url = update_fields is None or "url" in update_fields
+
+        # A link check result only applies to the URL that was checked
+        if saves_url and self._loaded_url not in (None, self.url):
+            self.link_status = None
+            self.link_checked_at = None
+            if update_fields is not None:
+                kwargs["update_fields"] = update_fields | {
+                    "link_status",
+                    "link_checked_at",
+                }
+
         super().save(*args, **kwargs)
+
+        if saves_url:
+            self._loaded_url = self.url
 
     def __str__(self):
         return self.resolved_title + " (" + self.url[:30] + "...)"

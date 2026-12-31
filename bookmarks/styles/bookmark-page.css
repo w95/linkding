@@ -214,19 +214,26 @@ ul.bookmark-list {
       text-overflow: ellipsis;
     }
 
-    /* Keep the label right next to the title, only the title gets truncated */
-    & .title a:has(+ .archived-label) {
+    /* Keep the labels right next to the title, only the title gets truncated */
+    & .title a:has(+ .archived-label),
+    & .title a:has(+ .broken-label) {
       width: auto;
     }
 
-    & .title .archived-label {
+    & .title .archived-label,
+    & .title .broken-label {
       flex-shrink: 0;
+      white-space: nowrap;
       padding: 0 var(--unit-1);
       border: 1px solid currentColor;
       border-radius: var(--border-radius);
       color: var(--secondary-text-color);
       font-size: var(--font-size-sm);
       font-weight: 500;
+    }
+
+    & .title .broken-label {
+      color: var(--error-color);
     }
 
     & .title a[data-tooltip]:hover::after,

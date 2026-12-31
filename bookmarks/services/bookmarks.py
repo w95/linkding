@@ -6,11 +6,9 @@ from django.utils import timezone
 from bookmarks.models import Bookmark, Tag, User, parse_tag_string
 from bookmarks.services import auto_tagging, tasks, website_loader
 from bookmarks.services.tags import get_or_create_tag, get_or_create_tags
+from bookmarks.utils import ID_BATCH_SIZE
 
 logger = logging.getLogger(__name__)
-
-# Stays well below SQLite's default limit of 32766 parameters per statement
-ID_BATCH_SIZE = 10_000
 
 
 def create_bookmark(
@@ -85,7 +83,7 @@ def enhance_with_website_metadata(bookmark: Bookmark):
     if not bookmark.description:
         bookmark.description = metadata.description or ""
 
-    bookmark.save()
+    bookmark.save(update_fields=["title", "description"])
 
 
 def archive_bookmark(bookmark: Bookmark):
@@ -280,6 +278,11 @@ def create_html_snapshots(bookmark_ids: list[int | str], current_user: User):
     )
 
     tasks.create_html_snapshots(owned_bookmarks)
+
+
+def check_bookmark_links(bookmark_ids: list[int | str], current_user: User):
+    # Ownership is checked by the background task
+    tasks.schedule_link_checks(current_user, _sanitize_id_list(bookmark_ids))
 
 
 def _merge_bookmark_data(from_bookmark: Bookmark, to_bookmark: Bookmark):
