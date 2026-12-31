@@ -576,3 +576,13 @@ class ImporterTestCase(TestCase, BookmarkFactoryMixin, ImportTestMixin):
             import_netscape_html(test_html, user)
 
             mock_schedule_bookmarks_without_previews.assert_called_once_with(user)
+
+    def test_import_keeps_single_word_host_url(self):
+        html_tags = [BookmarkHtmlTag(href="https://rpi/admin", title="Pi admin")]
+        import_html = self.render_html(tags=html_tags)
+
+        result = import_netscape_html(import_html, self.get_or_create_test_user())
+
+        self.assertEqual(result.success, 1)
+        self.assertEqual(result.failed, 0)
+        self.assertEqual(Bookmark.objects.get().url, "https://rpi/admin")

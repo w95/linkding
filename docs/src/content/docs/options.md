@@ -65,7 +65,7 @@ Background task logs are written to a file (`background_tasks.log`) instead of t
 Values: `True`, `False` | Default = `False`
 
 Completely disables URL validation for bookmarks.
-This can be useful if you intend to store non fully qualified domain name URLs, such as network paths, or you want to store URLs that use another protocol than `http` or `https`.
+URLs with a one-word host, such as `https://rpi/admin`, are accepted by default. Disabling validation is still needed for, for example, host names with underscores, network paths, or protocols other than `http`, `https`, `ftp` and `ftps`.
 
 ### `LD_ALLOWED_INTERNAL_HOSTS`
 

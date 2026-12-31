@@ -1523,3 +1523,86 @@ class BookmarksApiTestCase(LinkdingApiTestCase, BookmarkFactoryMixin):
             format="multipart",
             expected_status_code=status.HTTP_403_FORBIDDEN,
         )
+
+
+class SingleWordHostBookmarksApiTestCase(LinkdingApiTestCase, BookmarkFactoryMixin):
+    url = "https://rpi/admin"
+
+    def setUp(self):
+        self.authenticate()
+        patcher = patch.object(
+            website_loader,
+            "load_website_metadata",
+            return_value=WebsiteMetadata(
+                url=self.url, title=None, description=None, preview_image=None
+            ),
+        )
+        patcher.start()
+        self.addCleanup(patcher.stop)
+
+    def create(self, url, expected_status_code=status.HTTP_201_CREATED):
+        return self.post(
+            reverse("linkding:bookmark-list"), {"url": url}, expected_status_code
+        )
+
+    def check(self):
+        query = urllib.parse.urlencode({"url": self.url})
+        return self.get(f"{reverse('linkding:bookmark-check')}?{query}")
+
+    def test_create_and_update(self):
+        response = self.create("http://nas:8080/")
+        detail_url = reverse("linkding:bookmark-detail", args=[response.data["id"]])
+
+        self.patch(detail_url, {"url": self.url})
+
+        self.assertEqual(Bookmark.objects.get().url, self.url)
+
+    def test_broken_url_is_not_saved(self):
+        self.create("http://my_nas/", status.HTTP_400_BAD_REQUEST)
+        self.assertFalse(Bookmark.objects.exists())
+
+        bookmark = self.setup_bookmark(url=self.url)
+        detail_url = reverse("linkding:bookmark-detail", args=[bookmark.id])
+        self.patch(detail_url, {"url": "http://-rpi"}, status.HTTP_400_BAD_REQUEST)
+
+        bookmark.refresh_from_db()
+        self.assertEqual(bookmark.url, self.url)
+
+    def test_saving_same_url_updates_existing_bookmark(self):
+        first = self.create(self.url)
+        second = self.create(self.url)
+
+        self.assertEqual(first.data["id"], second.data["id"])
+        self.assertEqual(Bookmark.objects.count(), 1)
+
+    def test_edit_cannot_make_second_bookmark_for_same_url(self):
+        self.create(self.url)
+        other = self.create("http://nas:8080/")
+        detail_url = reverse("linkding:bookmark-detail", args=[other.data["id"]])
+
+        for url in [self.url, "HTTPS://RPI/admin/"]:
+            self.patch(detail_url, {"url": url}, status.HTTP_400_BAD_REQUEST)
+            self.put(detail_url, {"url": url}, status.HTTP_400_BAD_REQUEST)
+
+        self.assertEqual(
+            Bookmark.objects.get(id=other.data["id"]).url, other.data["url"]
+        )
+
+    def test_check_finds_own_bookmark(self):
+        bookmark = self.setup_bookmark(url=self.url)
+
+        self.assertEqual(self.check().data["bookmark"]["id"], bookmark.id)
+
+    def test_other_user_has_no_access(self):
+        other_user = self.setup_user()
+        bookmark = self.setup_bookmark(url=self.url, user=other_user)
+        detail_url = reverse("linkding:bookmark-detail", args=[bookmark.id])
+
+        response = self.get(reverse("linkding:bookmark-list"))
+        self.assertEqual(response.data["results"], [])
+        self.get(detail_url, status.HTTP_404_NOT_FOUND)
+        self.patch(detail_url, {"title": "changed"}, status.HTTP_404_NOT_FOUND)
+        self.assertIsNone(self.check().data["bookmark"])
+
+        bookmark.refresh_from_db()
+        self.assertNotEqual(bookmark.title, "changed")
