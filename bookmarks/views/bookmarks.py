@@ -27,6 +27,7 @@ from bookmarks.services.bookmarks import (
     mark_bookmarks_as_read,
     mark_bookmarks_as_unread,
     refresh_bookmarks_metadata,
+    replace_bookmarks_tag,
     share_bookmarks,
     tag_bookmarks,
     unarchive_bookmark,
@@ -408,6 +409,13 @@ def handle_action(request: HttpRequest, query: QuerySet[Bookmark] = None):
         if bulk_action == "bulk_untag":
             tag_string = convert_tag_string(request.POST["bulk_tag_string"])
             return untag_bookmarks(bookmark_ids, tag_string, request.user)
+        if bulk_action == "bulk_replace_tag":
+            return replace_bookmarks_tag(
+                bookmark_ids,
+                request.POST.get("bulk_old_tag_string", ""),
+                request.POST.get("bulk_tag_string", ""),
+                request.user,
+            )
         if bulk_action == "bulk_read":
             return mark_bookmarks_as_read(bookmark_ids, request.user)
         if bulk_action == "bulk_unread":

@@ -105,6 +105,9 @@ class BookmarkPage extends HeadlessElement {
     const total = totalHolder?.dataset.bookmarksTotal || 0;
     const totalSpan = this.selectAcross.querySelector("span.total");
     totalSpan.textContent = total;
+
+    // Keep the fields shown in the bar in sync with the selected action
+    this.onBulkActionChange();
   }
 
   onToggleBulkEdit() {
