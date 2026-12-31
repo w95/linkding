@@ -506,14 +506,34 @@ ld-bookmark-page {
     );
   }
 
-  & ld-tag-autocomplete {
+  & ld-tag-autocomplete,
+  & .bulk-replace-old,
+  & .bulk-replace-new-label {
     display: none;
   }
 
   &[data-bulk-action="bulk_tag"],
   &[data-bulk-action="bulk_untag"] {
-    & ld-tag-autocomplete {
+    & ld-tag-autocomplete:not(.bulk-replace-old) {
       display: inline-block;
+    }
+  }
+
+  &[data-bulk-action="bulk_replace_tag"] {
+    & .bulk-edit-bar {
+      flex-wrap: wrap;
+    }
+
+    & ld-tag-autocomplete,
+    & .bulk-replace-old,
+    & .bulk-replace-new-label {
+      display: inline-block;
+    }
+
+    & .bulk-replace-old,
+    & .bulk-replace-new-label {
+      white-space: nowrap;
+      font-size: var(--font-size-sm);
     }
   }
 }

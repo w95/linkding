@@ -33,6 +33,32 @@ class BookmarkPageBulkEditE2ETestCase(LinkdingE2ETestCase):
             Bookmark.objects.filter(is_archived=True, title__startswith="foo").count(),
         )
 
+    def test_replace_tag(self):
+        tag = self.setup_tag(name="old")
+        bookmark = self.setup_bookmark(tags=[tag])
+
+        self.open(reverse("linkding:bookmarks.index"))
+
+        bookmark_list = self.locate_bookmark_list().element_handle()
+        self.locate_bulk_edit_toggle().click()
+        self.locate_bulk_edit_select_all().click()
+
+        bar = self.locate_bulk_edit_bar()
+        old_field = bar.get_by_label("Old tag")
+
+        self.select_bulk_action("Add tags")
+        expect(old_field).to_be_hidden()
+        self.select_bulk_action("Replace tag")
+        expect(old_field).to_be_visible()
+
+        old_field.fill("old")
+        bar.get_by_label("New tag").fill("new")
+        bar.get_by_text("Execute").click()
+        self.locate_confirm_dialog().get_by_text("Confirm").click()
+        bookmark_list.wait_for_element_state("hidden", timeout=1000)
+
+        self.assertEqual(["new"], [t.name for t in bookmark.tags.all()])
+
     def test_active_bookmarks_bulk_select_across(self):
         self.setup_test_data()
 

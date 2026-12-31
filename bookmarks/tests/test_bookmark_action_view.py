@@ -7,7 +7,7 @@ from django.http import HttpResponse
 from django.test import TestCase, override_settings
 from django.urls import reverse
 
-from bookmarks.models import Bookmark, BookmarkAsset
+from bookmarks.models import Bookmark, BookmarkAsset, Tag
 from bookmarks.services import assets, tasks
 from bookmarks.tests.helpers import (
     BookmarkFactoryMixin,
@@ -572,6 +572,165 @@ class BookmarkActionViewTestCase(
         self.assertCountEqual(bookmark1.tags.all(), [tag1, tag2])
         self.assertCountEqual(bookmark2.tags.all(), [tag1, tag2])
         self.assertCountEqual(bookmark3.tags.all(), [tag1, tag2])
+
+    def post_replace_tag(
+        self,
+        bookmarks,
+        old="old",
+        new="new",
+        url_name="linkding:bookmarks.index.action",
+        query="",
+        **extra,
+    ):
+        data = {
+            "bulk_action": "bulk_replace_tag",
+            "bulk_execute": "",
+            "bookmark_id": [str(bookmark.id) for bookmark in bookmarks],
+            "bulk_old_tag_string": old,
+            "bulk_tag_string": new,
+            **extra,
+        }
+        data = {key: value for key, value in data.items() if value is not None}
+        response = self.client.post(reverse(url_name) + query, data)
+        self.assertEqual(response.status_code, 302)
+
+    def assertTagNames(self, bookmark: Bookmark, names: list[str]):
+        self.assertCountEqual([tag.name for tag in bookmark.tags.all()], names)
+
+    def assertNotModified(self, bookmark: Bookmark, names: list[str]):
+        self.assertTagNames(bookmark, names)
+        self.assertEqual(
+            Bookmark.objects.get(id=bookmark.id).date_modified, bookmark.date_modified
+        )
+
+    def test_bulk_replace_tag(self):
+        old = self.setup_tag(name="old")
+        new = self.setup_tag(name="new")
+        other = self.setup_tag(name="other")
+        swapped = self.setup_bookmark(tags=[old, other])
+        has_both = self.setup_bookmark(tags=[old, new])
+        without_old = self.setup_bookmark(tags=[other])
+        unselected = self.setup_bookmark(tags=[old])
+
+        self.post_replace_tag([swapped, has_both, without_old])
+
+        self.assertTagNames(swapped, ["new", "other"])
+        self.assertTagNames(has_both, ["new"])
+        self.assertGreater(
+            Bookmark.objects.get(id=swapped.id).date_modified, swapped.date_modified
+        )
+        self.assertNotModified(without_old, ["other"])
+        self.assertNotModified(unselected, ["old"])
+        self.assertTrue(Tag.objects.filter(id=old.id).exists())
+        self.assertEqual(Tag.objects.count(), 3)
+
+    def test_bulk_replace_tag_ignores_case_and_spaces(self):
+        old = self.setup_tag(name="\u00dcber")
+        self.setup_tag(name="\u00c9cole")
+        bookmark = self.setup_bookmark(tags=[old])
+
+        self.post_replace_tag([bookmark], " \u00fcBER ", "  \u00e9COLE ")
+
+        self.assertTagNames(bookmark, ["\u00c9cole"])
+        self.assertEqual(Tag.objects.count(), 2)
+
+    def test_bulk_replace_tag_creates_missing_new_tag(self):
+        bookmark = self.setup_bookmark(tags=[self.setup_tag(name="old")])
+
+        self.post_replace_tag([bookmark], new=" Fresh ")
+
+        self.assertTagNames(bookmark, ["Fresh"])
+        self.assertEqual(Tag.objects.get(name="Fresh").owner, bookmark.owner)
+
+    def test_bulk_replace_tag_with_duplicate_tags(self):
+        tags = [self.setup_tag(name=name) for name in ["old", "OLD", "new", "NEW"]]
+        bookmark = self.setup_bookmark(tags=tags)
+
+        self.post_replace_tag([bookmark])
+
+        self.assertTagNames(bookmark, ["new"])
+
+    def test_bulk_replace_tag_does_nothing_for_invalid_input(self):
+        bookmark = self.setup_bookmark(tags=[self.setup_tag(name="old")])
+        cases = [
+            {"old": ""},
+            {"new": ""},
+            {"old": "   "},
+            {"new": "   "},
+            {"old": None},
+            {"new": None},
+            {"old": "old other"},
+            {"new": "new other"},
+            {"new": "new New"},
+            {"new": "new,other"},
+            {"old": "missing"},
+            {"new": " OLD "},
+        ]
+
+        for case in cases:
+            with self.subTest(case=case):
+                self.post_replace_tag([bookmark], **case)
+
+                self.assertNotModified(bookmark, ["old"])
+                self.assertEqual(Tag.objects.count(), 1)
+
+        self.post_replace_tag([])
+        self.assertNotModified(bookmark, ["old"])
+        self.assertEqual(Tag.objects.count(), 1)
+
+    def test_bulk_replace_tag_on_archived_page(self):
+        old = self.setup_tag(name="old")
+        bookmark = self.setup_bookmark(is_archived=True, tags=[old])
+
+        self.post_replace_tag([bookmark], url_name="linkding:bookmarks.archived.action")
+
+        self.assertTagNames(bookmark, ["new"])
+
+    def test_bulk_replace_tag_select_across(self):
+        for url_name, is_archived in [
+            ("linkding:bookmarks.index.action", False),
+            ("linkding:bookmarks.archived.action", True),
+        ]:
+            with self.subTest(url_name=url_name):
+                Bookmark.objects.all().delete()
+                Tag.objects.all().delete()
+                old = self.setup_tag(name="old")
+                other = self.setup_tag(name="other")
+                matching = [
+                    self.setup_bookmark(is_archived=is_archived, tags=[old])
+                    for _ in range(3)
+                ]
+                outside_search = self.setup_bookmark(
+                    is_archived=is_archived, tags=[other]
+                )
+                outside_list = self.setup_bookmark(
+                    is_archived=not is_archived, tags=[old]
+                )
+
+                with patch("bookmarks.services.bookmarks.ID_BATCH_SIZE", 2):
+                    self.post_replace_tag(
+                        [],
+                        url_name=url_name,
+                        query="?q=%23old",
+                        bulk_select_across="on",
+                    )
+
+                for bookmark in matching:
+                    self.assertTagNames(bookmark, ["new"])
+                self.assertNotModified(outside_search, ["other"])
+                self.assertNotModified(outside_list, ["old"])
+
+    def test_can_only_bulk_replace_tag_on_own_bookmarks(self):
+        other_user = self.setup_user(enable_sharing=True)
+        other_old = self.setup_tag(name="old", user=other_user)
+        foreign = self.setup_bookmark(tags=[other_old], user=other_user, shared=True)
+        own = self.setup_bookmark(tags=[self.setup_tag(name="old")])
+
+        self.post_replace_tag([own, foreign])
+
+        self.assertTagNames(own, ["new"])
+        self.assertNotModified(foreign, ["old"])
+        self.assertCountEqual(Tag.objects.filter(owner=other_user), [other_old])
 
     def test_bulk_mark_as_read(self):
         bookmark1 = self.setup_bookmark(unread=True)
