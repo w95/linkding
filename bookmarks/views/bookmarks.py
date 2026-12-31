@@ -244,6 +244,11 @@ def edit(request: HttpRequest, bookmark_id: int):
     )
 
     if request.method == "POST" and form.is_valid():
+        # Set before saving, so that edits and archive state are written at once
+        if "archive" in request.POST:
+            form.instance.is_archived = True
+        elif "unarchive" in request.POST:
+            form.instance.is_archived = False
         form.save()
         return HttpResponseRedirect(return_url)
 

@@ -321,3 +321,161 @@ class BookmarkEditViewTestCase(TestCase, BookmarkFactoryMixin):
         )
 
         self.assertContains(response, '<details class="notes" open>', count=1)
+
+    archive_actions = [
+        ("archive", "Save and archive", True),
+        ("unarchive", "Save and unarchive", False),
+    ]
+
+    def assertArchiveButton(self, html, is_archived):
+        archive = (
+            '<input type="submit" name="archive" value="Save and archive" class="btn">'
+        )
+        unarchive = '<input type="submit" name="unarchive" value="Save and unarchive" class="btn">'
+        self.assertInHTML(archive, html, count=0 if is_archived else 1)
+        self.assertInHTML(unarchive, html, count=1 if is_archived else 0)
+
+    def test_should_show_matching_archive_button_after_save(self):
+        for is_archived in [False, True]:
+            bookmark = self.setup_bookmark(is_archived=is_archived)
+            response = self.client.get(
+                reverse("linkding:bookmarks.edit", args=[bookmark.id])
+            )
+            html = response.content.decode()
+
+            self.assertArchiveButton(html, is_archived)
+            # Save must stay the first submit button, it is used when pressing Enter
+            first_submit = html.index('type="submit"', html.index("bookmarks-form"))
+            save = html.index('value="Save"')
+            self.assertLess(first_submit, save)
+            self.assertLess(save, html.index('value="Save and '))
+            self.assertEqual(html[first_submit:save].count("<input"), 0)
+
+    def test_should_not_show_archive_buttons_on_new_page(self):
+        existing = self.setup_bookmark(is_archived=True)
+        url = reverse("linkding:bookmarks.new")
+
+        for response in [
+            self.client.get(url),
+            self.client.get(url + f"?url={existing.url}"),
+            self.client.post(url, self.create_form_data({"url": ""})),
+        ]:
+            html = response.content.decode()
+            self.assertNotIn("Save and archive", html)
+            self.assertNotIn("Save and unarchive", html)
+
+    def test_should_save_edits_and_set_archive_state(self):
+        for name, value, expected in self.archive_actions:
+            for was_archived in [False, True]:
+                with self.subTest(name=name, was_archived=was_archived):
+                    bookmark = self.setup_bookmark(is_archived=was_archived)
+                    form_data = self.create_form_data(
+                        {
+                            "url": f"http://example.com/{bookmark.id}",
+                            "unread": True,
+                            "shared": True,
+                            name: value,
+                        }
+                    )
+
+                    response = self.client.post(
+                        reverse("linkding:bookmarks.edit", args=[bookmark.id]),
+                        form_data,
+                    )
+
+                    self.assertRedirects(response, reverse("linkding:bookmarks.index"))
+                    bookmark.refresh_from_db()
+                    self.assertEqual(bookmark.is_archived, expected)
+                    for field in ["url", "title", "description", "notes"]:
+                        self.assertEqual(getattr(bookmark, field), form_data[field])
+                    self.assertTrue(bookmark.unread)
+                    self.assertTrue(bookmark.shared)
+                    self.assertEqual(
+                        sorted(bookmark.tag_names), ["editedtag1", "editedtag2"]
+                    )
+
+    def test_should_keep_archive_state_on_plain_save(self):
+        for is_archived in [False, True]:
+            bookmark = self.setup_bookmark(is_archived=is_archived)
+            form_data = self.create_form_data(
+                {"url": f"http://example.com/{bookmark.id}"}
+            )
+
+            self.client.post(
+                reverse("linkding:bookmarks.edit", args=[bookmark.id]), form_data
+            )
+
+            bookmark.refresh_from_db()
+            self.assertEqual(bookmark.title, form_data["title"])
+            self.assertEqual(bookmark.is_archived, is_archived)
+
+    def test_should_redirect_to_safe_return_url_after_archive_actions(self):
+        index = reverse("linkding:bookmarks.index")
+        archived = reverse("linkding:bookmarks.archived")
+
+        for name, value, _ in self.archive_actions:
+            bookmark = self.setup_bookmark()
+            url = reverse("linkding:bookmarks.edit", args=[bookmark.id])
+            form_data = self.create_form_data(
+                {"url": f"http://example.com/{bookmark.id}", name: value}
+            )
+            for query, expected in [
+                (f"?return_url={archived}", archived),
+                ("", index),
+                ("?return_url=https://example.com", index),
+                ("?return_url=//example.com", index),
+            ]:
+                with self.subTest(name=name, query=query):
+                    response = self.client.post(url + query, form_data)
+                    self.assertRedirects(response, expected)
+
+    def test_should_not_change_anything_with_invalid_form(self):
+        other = self.setup_bookmark(url="http://example.com/existing")
+
+        for name, value, target in self.archive_actions:
+            for url in ["", "not a url", other.url]:
+                with self.subTest(name=name, url=url):
+                    bookmark = self.setup_bookmark(is_archived=not target)
+                    form_data = self.create_form_data({"url": url, name: value})
+
+                    response = self.client.post(
+                        reverse("linkding:bookmarks.edit", args=[bookmark.id]),
+                        form_data,
+                    )
+
+                    self.assertEqual(response.status_code, 422)
+                    self.assertArchiveButton(response.content.decode(), not target)
+                    original_url, original_title = bookmark.url, bookmark.title
+                    bookmark.refresh_from_db()
+                    self.assertEqual(bookmark.url, original_url)
+                    self.assertEqual(bookmark.title, original_title)
+                    self.assertEqual(bookmark.is_archived, not target)
+
+    def test_should_not_allow_archive_actions_without_permission(self):
+        other_user = User.objects.create_user("otheruser")
+
+        for signed_in in [True, False]:
+            if not signed_in:
+                self.client.logout()
+            for name, value, target in self.archive_actions:
+                with self.subTest(name=name, signed_in=signed_in):
+                    owner = other_user if signed_in else self.user
+                    bookmark = self.setup_bookmark(user=owner, is_archived=not target)
+                    url = reverse("linkding:bookmarks.edit", args=[bookmark.id])
+
+                    response = self.client.post(
+                        url, self.create_form_data({name: value})
+                    )
+
+                    if signed_in:
+                        self.assertEqual(response.status_code, 404)
+                    else:
+                        self.assertRedirects(
+                            response,
+                            f"/login?next={url}",
+                            fetch_redirect_response=False,
+                        )
+                    original_url = bookmark.url
+                    bookmark.refresh_from_db()
+                    self.assertEqual(bookmark.url, original_url)
+                    self.assertEqual(bookmark.is_archived, not target)

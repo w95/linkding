@@ -6,6 +6,10 @@
 }
 
 .bookmarks-form {
+  & .form-submit-buttons {
+    flex-wrap: wrap;
+  }
+
   & .has-icon-right > input,
   & .has-icon-right > textarea {
     padding-right: 30px;
