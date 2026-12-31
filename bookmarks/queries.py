@@ -1,12 +1,17 @@
 import contextlib
+import re
 
 from django.conf import settings
 from django.contrib.auth.models import User
 from django.core.exceptions import ValidationError
+from django.db import connection
 from django.db.models import (
+    BooleanField,
     Case,
     CharField,
     Exists,
+    F,
+    Func,
     OuterRef,
     Q,
     QuerySet,
@@ -67,15 +72,42 @@ def query_shared_bookmarks(
     return _base_bookmarks_query(user, profile, search).filter(conditions)
 
 
+def _whole_word_q(field: str, word: str) -> Q:
+    """Match word in field only if it is not part of a longer word."""
+    if connection.vendor == "postgresql":
+        word_char = "[[:alnum:]\u0300-\u036f]"
+        pattern = f"(?<!{word_char}){re.escape(word)}(?!{word_char})"
+        return Q(**{f"{field}__iregex": pattern})
+
+    # Registered in bookmarks/signals.py
+    return Q(
+        Func(
+            Value(word),
+            F(field),
+            function="linkding_word_match",
+            output_field=BooleanField(),
+        )
+    )
+
+
+def _term_q(term: TermExpression) -> Q:
+    """Match a search term in title, description, notes or URL."""
+    fields = ["title", "description", "notes", "url"]
+    # A single quoted word only matches whole words, phrases match substrings
+    whole_word = term.quoted and term.term and not any(c.isspace() for c in term.term)
+
+    conditions = Q()
+    for field in fields:
+        if whole_word:
+            conditions |= _whole_word_q(field, term.term)
+        else:
+            conditions |= Q(**{f"{field}__icontains": term.term})
+    return conditions
+
+
 def _convert_ast_to_q_object(ast_node: SearchExpression, profile: UserProfile) -> Q:
     if isinstance(ast_node, TermExpression):
-        # Search across title, description, notes, URL
-        conditions = (
-            Q(title__icontains=ast_node.term)
-            | Q(description__icontains=ast_node.term)
-            | Q(notes__icontains=ast_node.term)
-            | Q(url__icontains=ast_node.term)
-        )
+        conditions = _term_q(ast_node)
 
         # In lax mode, also search in tag names
         if profile.tag_search == UserProfile.TAG_SEARCH_LAX:
