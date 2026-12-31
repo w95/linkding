@@ -265,6 +265,10 @@ class BookmarkSearchForm(forms.Form):
         (BookmarkSearch.FILTER_UNREAD_YES, "Unread"),
         (BookmarkSearch.FILTER_UNREAD_NO, "Read"),
     ]
+    FILTER_ARCHIVED_CHOICES = [
+        (BookmarkSearch.FILTER_ARCHIVED_OFF, "Off"),
+        (BookmarkSearch.FILTER_ARCHIVED_INCLUDE, "Include"),
+    ]
 
     q = forms.CharField()
     user = forms.ChoiceField(required=False, widget=FormSelect)
@@ -272,6 +276,9 @@ class BookmarkSearchForm(forms.Form):
     sort = forms.ChoiceField(choices=SORT_CHOICES, widget=FormSelect)
     shared = forms.ChoiceField(choices=FILTER_SHARED_CHOICES, widget=forms.RadioSelect)
     unread = forms.ChoiceField(choices=FILTER_UNREAD_CHOICES, widget=forms.RadioSelect)
+    archived = forms.ChoiceField(
+        choices=FILTER_ARCHIVED_CHOICES, widget=forms.RadioSelect
+    )
     modified_since = forms.CharField(required=False)
     added_since = forms.CharField(required=False)
 

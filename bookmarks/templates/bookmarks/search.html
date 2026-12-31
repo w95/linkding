@@ -65,6 +65,23 @@
             {% endfor %}
           </div>
         {% endif %}
+        {% if "archived" in preferences_form.editable_fields %}
+          <div class="form-group radio-group"
+               role="radiogroup"
+               aria-labelledby="search-archived-label">
+            <label id="search-archived-label"
+                   class="form-label{% if 'archived' in search.modified_params %} text-bold{% endif %}">
+              Archived
+            </label>
+            {% for radio in preferences_form.archived %}
+              <label for="{{ radio.id_for_label }}" class="form-radio form-inline">
+                {{ radio.tag }}
+                <i class="form-icon"></i>
+                {{ radio.choice_label }}
+              </label>
+            {% endfor %}
+          </div>
+        {% endif %}
         <div class="actions">
           <button type="submit" class="btn btn-sm btn-primary" name="apply">Apply</button>
           {% if request.user.is_authenticated %}

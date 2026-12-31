@@ -184,6 +184,9 @@ ul.bookmark-list {
 
     & .title {
       position: relative;
+      display: flex;
+      align-items: center;
+      gap: var(--unit-2);
     }
 
     & .title img {
@@ -205,9 +208,25 @@ ul.bookmark-list {
       font-weight: var(--bookmark-title-weight);
       display: block;
       width: 100%;
+      min-width: 0;
       white-space: nowrap;
       overflow: hidden;
       text-overflow: ellipsis;
+    }
+
+    /* Keep the label right next to the title, only the title gets truncated */
+    & .title a:has(+ .archived-label) {
+      width: auto;
+    }
+
+    & .title .archived-label {
+      flex-shrink: 0;
+      padding: 0 var(--unit-1);
+      border: 1px solid currentColor;
+      border-radius: var(--border-radius);
+      color: var(--secondary-text-color);
+      font-size: var(--font-size-sm);
+      font-weight: 500;
     }
 
     & .title a[data-tooltip]:hover::after,

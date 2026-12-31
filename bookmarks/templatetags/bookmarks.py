@@ -15,9 +15,11 @@ def bookmark_search(context, search: BookmarkSearch, mode: str = ""):
     if mode == "shared":
         preferences_form = BookmarkSearchForm(search, editable_fields=["sort"])
     else:
-        preferences_form = BookmarkSearchForm(
-            search, editable_fields=["sort", "shared", "unread"]
-        )
+        editable_fields = ["sort", "shared", "unread"]
+        # Only the Bookmarks page can include archived bookmarks
+        if mode == "":
+            editable_fields.append("archived")
+        preferences_form = BookmarkSearchForm(search, editable_fields=editable_fields)
     return {
         "request": context["request"],
         "app_version": context["app_version"],

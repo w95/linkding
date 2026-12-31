@@ -238,6 +238,9 @@ class BookmarkSearch:
     FILTER_UNREAD_YES = "yes"
     FILTER_UNREAD_NO = "no"
 
+    FILTER_ARCHIVED_OFF = "off"
+    FILTER_ARCHIVED_INCLUDE = "include"
+
     params = [
         "q",
         "user",
@@ -245,6 +248,7 @@ class BookmarkSearch:
         "sort",
         "shared",
         "unread",
+        "archived",
         "modified_since",
         "added_since",
     ]
@@ -256,6 +260,7 @@ class BookmarkSearch:
         "sort": SORT_ADDED_DESC,
         "shared": FILTER_SHARED_OFF,
         "unread": FILTER_UNREAD_OFF,
+        "archived": FILTER_ARCHIVED_OFF,
         "modified_since": None,
         "added_since": None,
     }
@@ -272,6 +277,7 @@ class BookmarkSearch:
         added_since: str = None,
         preferences: dict = None,
         request: any = None,
+        archived: str = None,
     ):
         if not preferences:
             preferences = {}
@@ -284,6 +290,12 @@ class BookmarkSearch:
         self.sort = sort or self.defaults["sort"]
         self.shared = shared or self.defaults["shared"]
         self.unread = unread or self.defaults["unread"]
+        # Only the exact value opts in, anything else never reaches URLs or forms
+        self.archived = (
+            self.FILTER_ARCHIVED_INCLUDE
+            if archived == self.FILTER_ARCHIVED_INCLUDE
+            else self.FILTER_ARCHIVED_OFF
+        )
         self.modified_since = modified_since or self.defaults["modified_since"]
         self.added_since = added_since or self.defaults["added_since"]
 
