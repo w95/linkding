@@ -235,6 +235,79 @@ class FeedsTestCase(TestCase, BookmarkFactoryMixin):
             response, f'<atom:link href="http://testserver{feed_url}" rel="self"/>'
         )
 
+    def assertFeedTitle(self, url, title):
+        response = self.client.get(url)
+        self.assertEqual(response.status_code, 200)
+        channel = ElementTree.fromstring(response.content).find("channel")
+        self.assertEqual(channel.findtext("title"), title)
+        self.assertContains(response, f"<title>{title}</title>", count=1)
+
+    def test_public_shared_title_names_user(self):
+        user = self.setup_user(
+            name="alice", enable_sharing=True, enable_public_sharing=True
+        )
+        user.first_name = "Alicia"
+        user.last_name = "Smith"
+        user.save()
+        self.setup_bookmark(shared=True, user=user, title="test title")
+        feed_url = reverse("linkding:feeds.public_shared")
+
+        for params in [
+            "user=alice",
+            "user=alice&q=test",
+            "user=alice&q=nomatch",
+            "user=alice&limit=1",
+            "user=alice&notes=yes",
+        ]:
+            with self.subTest(params=params):
+                self.assertFeedTitle(
+                    f"{feed_url}?{params}", "Public shared bookmarks by alice"
+                )
+
+    def test_public_shared_title_names_user_without_bookmarks(self):
+        self.setup_user(name="alice", enable_sharing=True, enable_public_sharing=True)
+        feed_url = reverse("linkding:feeds.public_shared")
+
+        self.assertFeedTitle(
+            f"{feed_url}?user=alice", "Public shared bookmarks by alice"
+        )
+
+    def test_public_shared_title_without_user_parameter(self):
+        self.setup_user(name="alice", enable_sharing=True, enable_public_sharing=True)
+        feed_url = reverse("linkding:feeds.public_shared")
+
+        for url in [feed_url, f"{feed_url}?user="]:
+            with self.subTest(url=url):
+                self.assertFeedTitle(
+                    f"{feed_url}?user=alice", "Public shared bookmarks by alice"
+                )
+                self.assertFeedTitle(url, "Public shared bookmarks")
+
+    def test_public_shared_title_does_not_name_other_users(self):
+        self.setup_user(name="alice", enable_sharing=True, enable_public_sharing=True)
+        self.setup_user(name="sharing", enable_sharing=True)
+        self.setup_user(name="public", enable_public_sharing=True)
+        self.setup_user(name="neither")
+        feed_url = reverse("linkding:feeds.public_shared")
+
+        for username in ["unknown", "Alice", "sharing", "public", "neither"]:
+            with self.subTest(username=username):
+                self.assertFeedTitle(
+                    f"{feed_url}?user={username}", "Public shared bookmarks"
+                )
+
+    def test_token_feed_titles_ignore_user_parameter(self):
+        self.setup_user(name="alice", enable_sharing=True, enable_public_sharing=True)
+
+        for name, title in [
+            ("linkding:feeds.all", "All bookmarks"),
+            ("linkding:feeds.unread", "Unread bookmarks"),
+            ("linkding:feeds.shared", "Shared bookmarks"),
+        ]:
+            with self.subTest(name=name):
+                feed_url = reverse(name, args=[self.token.key])
+                self.assertFeedTitle(f"{feed_url}?user=alice", title)
+
     def test_public_shared_returns_publicly_shared_bookmarks_only(self):
         user1 = self.setup_user(enable_sharing=True, enable_public_sharing=True)
         user2 = self.setup_user(enable_sharing=True)
