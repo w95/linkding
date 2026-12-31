@@ -70,6 +70,12 @@
           <div class="form-input-hint">Which actions to display for each bookmark.</div>
         </div>
         <div class="form-group">
+          {% formfield form.mark_as_read_without_confirmation label="Mark bookmarks as read without confirmation" has_help=True %}
+          {% formhelp form.mark_as_read_without_confirmation %}
+            When enabled, the "Unread" button marks a bookmark as read at once, without asking for confirmation.
+          {% endformhelp %}
+        </div>
+        <div class="form-group">
           {% formlabel form.bookmark_link_target "Open bookmarks in" %}
           {% formfield form.bookmark_link_target has_help=True class="width-25 width-sm-100" %}
           {% formhelp form.bookmark_link_target %}

@@ -49,6 +49,7 @@ class SettingsGeneralViewTestCase(TestCase, BookmarkFactoryMixin, HtmlTestMixin)
             "collapse_side_panel": False,
             "hide_bundles": False,
             "legacy_search": False,
+            "mark_as_read_without_confirmation": False,
         }
 
         return {**form_data, **overrides}
@@ -225,6 +226,30 @@ class SettingsGeneralViewTestCase(TestCase, BookmarkFactoryMixin, HtmlTestMixin)
         self.assertEqual(self.user.profile.legacy_search, form_data["legacy_search"])
 
         self.assertSuccessMessage(html, "Profile updated")
+
+    def test_mark_as_read_without_confirmation_setting(self):
+        def checkbox():
+            response = self.client.get(reverse("linkding:settings.general"))
+            soup = self.make_soup(response.content.decode())
+            return soup.find("input", {"name": "mark_as_read_without_confirmation"})
+
+        self.assertFalse(self.user.profile.mark_as_read_without_confirmation)
+        self.assertFalse(checkbox().has_attr("checked"))
+
+        form_data = self.create_profile_form_data(
+            {"mark_as_read_without_confirmation": True}
+        )
+        self.client.post(reverse("linkding:settings.update"), form_data)
+        self.user.profile.refresh_from_db()
+        self.assertTrue(self.user.profile.mark_as_read_without_confirmation)
+        self.assertTrue(checkbox().has_attr("checked"))
+
+        # an unchecked checkbox is not submitted by the browser
+        del form_data["mark_as_read_without_confirmation"]
+        self.client.post(reverse("linkding:settings.update"), form_data)
+        self.user.profile.refresh_from_db()
+        self.assertFalse(self.user.profile.mark_as_read_without_confirmation)
+        self.assertFalse(checkbox().has_attr("checked"))
 
     def test_update_profile_with_invalid_form_returns_422(self):
         form_data = self.create_profile_form_data({"items_per_page": "-1"})
