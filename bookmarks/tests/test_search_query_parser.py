@@ -27,6 +27,14 @@ def _quoted(term: str) -> TermExpression:
     return _term(term, quoted=True)
 
 
+def _title(term: str, quoted: bool = False) -> TermExpression:
+    return TermExpression(term, quoted, "title")
+
+
+def _url(term: str, quoted: bool = False) -> TermExpression:
+    return TermExpression(term, quoted, "url")
+
+
 def _tag(tag: str) -> TagExpression:
     return TagExpression(tag)
 
@@ -1311,3 +1319,92 @@ class ExtractTagNamesFromQueryLaxSearchTest(TestCase):
     def test_no_profile_defaults_to_strict(self):
         result = extract_tag_names_from_query("python #django", None)
         self.assertEqual(result, ["django"])
+
+
+class SearchQueryFieldPrefixTest(TestCase):
+    def assertParsed(self, query: str, expected: SearchExpression):
+        self.assertEqual(parse_search_query(query), expected, query)
+
+    def test_tokens(self):
+        tokens = SearchQueryTokenizer("title:cat URL:dog").tokenize()
+
+        self.assertEqual(
+            [(t.type, t.value, t.field) for t in tokens[:-1]],
+            [(TokenType.TERM, "cat", "title"), (TokenType.TERM, "dog", "url")],
+        )
+
+    def test_unquoted_values(self):
+        self.assertParsed("title:cat", _title("cat"))
+        self.assertParsed("TiTlE:Cat", _title("Cat"))
+        self.assertParsed(
+            "url:https://example.com/page", _url("https://example.com/page")
+        )
+        for operator in ["and", "or", "not"]:
+            self.assertParsed(f"title:{operator}", _title(operator))
+
+    def test_quoted_values(self):
+        self.assertParsed('title:"history of rome"', _title("history of rome", True))
+        self.assertParsed("title:'history of rome'", _title("history of rome", True))
+        self.assertParsed('url:"cat"', _url("cat", True))
+        self.assertParsed('title:"say \\"hi\\""', _title('say "hi"', True))
+        self.assertParsed('title:"history of', _title("history of"))
+
+    def test_ordinary_text(self):
+        self.assertParsed("title:", _term("title:"))
+        self.assertParsed("title: word", _and(_term("title:"), _term("word")))
+        self.assertParsed("url:#book", _and(_term("url:"), _tag("book")))
+        self.assertParsed("url:(a)", _and(_term("url:"), _term("a")))
+        self.assertParsed('title:""', _and(_term("title:"), _quoted("")))
+        self.assertParsed('title:"', _and(_term("title:"), _term("")))
+        self.assertParsed('"title:word"', _quoted("title:word"))
+        self.assertParsed("foo:bar", _term("foo:bar"))
+        self.assertParsed("https://example.com", _term("https://example.com"))
+
+    def test_hash_and_exclamation_mark_end_url_value(self):
+        self.assertParsed("url:page#intro", _and(_url("page"), _tag("intro")))
+        self.assertParsed("url:page!unread", _and(_url("page"), _keyword("unread")))
+
+    def test_combinations(self):
+        self.assertParsed(
+            "not (title:a or url:b) #c",
+            _and(_not(_or(_title("a"), _url("b"))), _tag("c")),
+        )
+
+    def test_to_string_round_trip(self):
+        for query in [
+            "title:cat",
+            "url:https://example.com/page",
+            'title:"cat"',
+            'url:"cat"',
+            'title:"history of rome"',
+            'title:"say \\"hi\\""',
+            "url:a\\b",
+            'title:"a#b"',
+            '"title:word"',
+            '"url:two words"',
+            "title: word",
+            "not (title:a or url:b) #c",
+        ]:
+            with self.subTest(query=query):
+                expression = parse_search_query(query)
+                self.assertEqual(expression_to_string(expression), query)
+
+    def test_to_string_keeps_meaning_of_unclosed_quotes(self):
+        self.assertEqual(
+            expression_to_string(parse_search_query('"title:word')), '"title:word"'
+        )
+        self.assertEqual(
+            expression_to_string(parse_search_query('url:"page#intro')),
+            'url:"page#intro"',
+        )
+
+    def test_lax_search_keeps_and_ignores_field_terms(self):
+        profile = UserProfile(tag_search=UserProfile.TAG_SEARCH_LAX)
+        query = 'title:book url:"book" book #book'
+
+        self.assertEqual(
+            strip_tag_from_query(query, "book", profile), 'title:book url:"book"'
+        )
+        self.assertEqual(
+            extract_tag_names_from_query("title:a url:b c", profile), ["c"]
+        )

@@ -3,6 +3,17 @@ from enum import Enum
 
 from bookmarks.models import UserProfile
 
+# Prefixes that restrict a search term to a single bookmark field
+FIELD_PREFIXES = {"title:": "title", "url:": "url"}
+
+
+def _split_field_prefix(text: str) -> tuple[str | None, str]:
+    """Split a leading field prefix off a text, returns (field, rest)."""
+    for prefix, field in FIELD_PREFIXES.items():
+        if text[: len(prefix)].lower() == prefix:
+            return field, text[len(prefix) :]
+    return None, text
+
 
 class TokenType(Enum):
     TERM = "TERM"
@@ -23,6 +34,8 @@ class Token:
     position: int
     # Term was enclosed in quotes, including the closing quote
     quoted: bool = False
+    # Bookmark field the term is restricted to
+    field: str | None = None
 
 
 class SearchQueryTokenizer:
@@ -166,8 +179,30 @@ class SearchQueryTokenizer:
                 # Read a term and check if it's an operator
                 term = self.read_term()
                 term_lower = term.lower()
+                field, value = _split_field_prefix(term)
 
-                if term_lower == "and":
+                if field and value:
+                    tokens.append(Token(TokenType.TERM, value, start_pos, field=field))
+                elif field and self.current_char and self.current_char in "\"'":
+                    value, closed = self.read_quoted_string(self.current_char)
+                    if value:
+                        tokens.append(
+                            Token(
+                                TokenType.TERM,
+                                value,
+                                start_pos,
+                                quoted=closed,
+                                field=field,
+                            )
+                        )
+                    else:
+                        # Nothing to restrict, keep both as ordinary terms
+                        quote_pos = start_pos + len(term)
+                        tokens.append(Token(TokenType.TERM, term, start_pos))
+                        tokens.append(
+                            Token(TokenType.TERM, value, quote_pos, quoted=closed)
+                        )
+                elif term_lower == "and":
                     tokens.append(Token(TokenType.AND, term, start_pos))
                 elif term_lower == "or":
                     tokens.append(Token(TokenType.OR, term, start_pos))
@@ -188,6 +223,7 @@ class SearchExpression:
 class TermExpression(SearchExpression):
     term: str
     quoted: bool = False
+    field: str | None = None
 
 
 @dataclass
@@ -310,8 +346,9 @@ class SearchQueryParser:
         if self.current_token.type == TokenType.TERM:
             term = self.current_token.value
             quoted = self.current_token.quoted
+            field = self.current_token.field
             self.advance()
-            return TermExpression(term, quoted)
+            return TermExpression(term, quoted, field)
         elif self.current_token.type == TokenType.TAG:
             tag = self.current_token.value
             self.advance()
@@ -360,15 +397,27 @@ def _expression_to_string(expr: SearchExpression, parent_type: type = None) -> s
     if isinstance(expr, TermExpression):
         # Keep quoted terms quoted, as quoting affects how they match. Also quote
         # terms if they contain spaces or special characters
-        if (
+        needs_quotes = (
             expr.quoted
             or " " in expr.term
             or any(c in expr.term for c in ["(", ")", '"', "'"])
-        ):
+        )
+        if expr.field:
+            # These would end an unquoted value, possible after an unclosed quote
+            needs_quotes = needs_quotes or any(
+                c.isspace() or c in "#!" for c in expr.term
+            )
+        else:
+            # Quote text that would otherwise turn into a field search
+            field, value = _split_field_prefix(expr.term)
+            needs_quotes = needs_quotes or bool(field and value)
+
+        text = expr.term
+        if needs_quotes:
             # Escape any quotes in the term
-            escaped = expr.term.replace("\\", "\\\\").replace('"', '\\"')
-            return f'"{escaped}"'
-        return expr.term
+            escaped = text.replace("\\", "\\\\").replace('"', '\\"')
+            text = f'"{escaped}"'
+        return f"{expr.field}:{text}" if expr.field else text
 
     elif isinstance(expr, TagExpression):
         return f"#{expr.tag}"
@@ -441,7 +490,11 @@ def _strip_tag_from_expression(
 
     elif isinstance(expr, TermExpression):
         # In lax search mode, also remove terms that match the tag name
-        if enable_lax_search and expr.term.lower() == tag_name.lower():
+        if (
+            enable_lax_search
+            and not expr.field
+            and expr.term.lower() == tag_name.lower()
+        ):
             return None
         return expr
 
@@ -530,7 +583,7 @@ def _extract_tag_names_from_expression(
 
     elif isinstance(expr, TermExpression):
         # In lax search mode, terms are also considered tags
-        if enable_lax_search:
+        if enable_lax_search and not expr.field:
             return [expr.term]
         return []
 
