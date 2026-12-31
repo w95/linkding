@@ -38,6 +38,7 @@ Parameters:
 - `modified_since` - Filter results to only include bookmarks modified after the specified date (format: ISO 8601, e.g. "2025-01-01T00:00:00Z")
 - `added_since` - Filter results to only include bookmarks added after the specified date (format: ISO 8601, e.g. "2025-05-29T00:00:00Z")
 - `bundle` - Filter results by bundle id to only include bookmarks matched by a given bundle
+- `sort` - Use `sort=random` to return bookmarks in a shuffled order. The order stays the same for one day (server date), so it can be paged through with `limit` and `offset`, and changes the next day. Also supported by the archived and shared lists.
 
 Example response:
 

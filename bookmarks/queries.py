@@ -3,9 +3,19 @@ import contextlib
 from django.conf import settings
 from django.contrib.auth.models import User
 from django.core.exceptions import ValidationError
-from django.db.models import Case, CharField, Exists, OuterRef, Q, QuerySet, When
+from django.db.models import (
+    Case,
+    CharField,
+    Exists,
+    OuterRef,
+    Q,
+    QuerySet,
+    Value,
+    When,
+)
 from django.db.models.expressions import RawSQL
-from django.db.models.functions import Lower
+from django.db.models.functions import MD5, Cast, Concat, Lower
+from django.utils import timezone
 
 from bookmarks.models import (
     Bookmark,
@@ -302,6 +312,13 @@ def _base_bookmarks_query(
         query_set = query_set.order_by("date_modified")
     elif search.sort == BookmarkSearch.SORT_MODIFIED_DESC:
         query_set = query_set.order_by("-date_modified")
+    elif search.sort == BookmarkSearch.SORT_RANDOM:
+        # Hash of ID and server date: shuffled, but stable for one day, so that
+        # pagination neither repeats nor skips bookmarks
+        day = timezone.localdate().isoformat()
+        query_set = query_set.order_by(
+            MD5(Concat(Cast("id", CharField()), Value(f"-{day}"))), "id"
+        )
     else:
         # Sort by date added, descending by default
         query_set = query_set.order_by("-date_added")

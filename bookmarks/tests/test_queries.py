@@ -1,5 +1,6 @@
 import datetime
 import operator
+from unittest.mock import patch
 
 from django.db.models import QuerySet
 from django.test import TestCase
@@ -2020,3 +2021,73 @@ class GetSharedTagsForQueryTestCase(TestCase, BookmarkFactoryMixin):
         )
         self.assertCountEqual(list(result), [python_tag])
         self.assertNotIn(other_tag, list(result))
+
+
+class QueriesRandomSortTestCase(TestCase, BookmarkFactoryMixin):
+    def setUp(self):
+        self.profile = self.get_or_create_test_user().profile
+        self.profile.enable_sharing = True
+        self.profile.save()
+
+        self.tag = self.setup_tag(name="tag1")
+        base = timezone.make_aware(datetime.datetime(2020, 1, 1))
+        for is_archived in [False, True]:
+            for i in range(30):
+                self.setup_bookmark(
+                    is_archived=is_archived,
+                    shared=True,
+                    unread=i % 2 == 0,
+                    tags=[self.tag] if i % 3 == 0 else [],
+                    title=f"{'term' if i % 2 == 0 else 'other'} {i:02}",
+                    added=base + datetime.timedelta(days=i),
+                    modified=base + datetime.timedelta(days=i),
+                )
+
+    def query_functions(self):
+        return [
+            lambda search: queries.query_bookmarks(self.user, self.profile, search),
+            lambda search: queries.query_archived_bookmarks(
+                self.user, self.profile, search
+            ),
+            lambda search: queries.query_shared_bookmarks(
+                None, self.profile, search, False
+            ),
+        ]
+
+    def run_query(self, query, day=1, **kwargs):
+        search = BookmarkSearch(sort=BookmarkSearch.SORT_RANDOM, **kwargs)
+        with patch(
+            "django.utils.timezone.localdate",
+            return_value=datetime.date(2026, 1, day),
+        ):
+            return list(query(search))
+
+    def test_returns_same_bookmarks_as_default_sort(self):
+        bundle = self.setup_bundle(search="term")
+        filters = [
+            {},
+            {"q": "term"},
+            {"q": "#tag1"},
+            {"bundle": bundle},
+            {"unread": BookmarkSearch.FILTER_UNREAD_YES},
+        ]
+        for query in self.query_functions():
+            for params in filters:
+                expected = list(query(BookmarkSearch(**params)))
+                result = self.run_query(query, **params)
+                self.assertGreater(len(result), 0)
+                self.assertCountEqual(result, expected)
+
+    def test_order_is_stable_for_a_day_and_changes_on_other_days(self):
+        for query in self.query_functions():
+            first = self.run_query(query, day=1)
+            self.assertEqual(self.run_query(query, day=1), first)
+            self.assertNotEqual(self.run_query(query, day=2), first)
+
+    def test_order_does_not_follow_other_sort_orders(self):
+        for query in self.query_functions():
+            result = self.run_query(query)
+            for attribute in ["date_added", "date_modified", "title"]:
+                ordered = sorted(result, key=operator.attrgetter(attribute))
+                self.assertNotEqual(result, ordered)
+                self.assertNotEqual(result, ordered[::-1])

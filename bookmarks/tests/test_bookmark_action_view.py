@@ -793,6 +793,22 @@ class BookmarkActionViewTestCase(
 
         self.assertEqual(0, Bookmark.objects.count())
 
+    def test_bulk_select_across_with_random_sort_and_search_query(self):
+        matching = self.setup_numbered_bookmarks(40, prefix="foo")
+        others = self.setup_numbered_bookmarks(5, prefix="bar")
+
+        self.client.post(
+            reverse("linkding:bookmarks.index.action") + "?q=foo&sort=random",
+            {
+                "bulk_action": ["bulk_archive"],
+                "bulk_execute": [""],
+                "bulk_select_across": ["on"],
+            },
+        )
+
+        self.assertCountEqual(Bookmark.objects.filter(is_archived=True), matching)
+        self.assertCountEqual(Bookmark.objects.filter(is_archived=False), others)
+
     def setup_bulk_edit_scope_test_data(self):
         # create a number of bookmarks with different states / visibility
         self.setup_numbered_bookmarks(3, with_tags=True)
