@@ -1978,6 +1978,81 @@ class QueriesWholeWordSearchTestCase(TestCase, BookmarkFactoryMixin):
         self.assertSearch('"cat"', [quoted, longer])
 
 
+class QueriesFieldSearchTestCase(TestCase, BookmarkFactoryMixin):
+    def setUp(self):
+        self.user = self.get_or_create_test_user()
+        self.profile = self.user.profile
+
+    def assertSearch(self, q: str, expected: list):
+        query = queries.query_bookmarks(self.user, self.profile, BookmarkSearch(q=q))
+        self.assertCountEqual(list(query), expected, q)
+
+    def setup_field_data(self):
+        self.in_title = self.setup_bookmark(title="A Word", url="https://example.com/1")
+        self.in_url = self.setup_bookmark(title="other", url="https://example.com/WORD")
+        self.elsewhere = self.setup_bookmark(
+            title="other",
+            url="https://example.com/2",
+            description="word",
+            notes="word",
+            tags=[self.setup_tag(name="word")],
+        )
+
+    def test_matches_only_named_field(self):
+        self.setup_field_data()
+
+        for tag_search in [UserProfile.TAG_SEARCH_STRICT, UserProfile.TAG_SEARCH_LAX]:
+            self.profile.tag_search = tag_search
+            self.profile.save()
+
+            self.assertSearch("title:word", [self.in_title])
+            self.assertSearch("url:word", [self.in_url])
+            self.assertSearch('title:"word"', [self.in_title])
+            self.assertSearch('url:"word"', [self.in_url])
+
+    def test_bookmark_without_title_is_not_found_by_title(self):
+        bookmark = self.setup_bookmark(title="", url="https://example.com/word")
+
+        self.assertSearch("title:word", [])
+        self.assertSearch("url:word", [bookmark])
+
+    def test_phrases_and_whole_words(self):
+        rome = self.setup_bookmark(title="A History of Rome")
+        cat = self.setup_bookmark(title="cat", url="https://example.com/cat")
+        cats = self.setup_bookmark(title="cats", url="https://example.com/cats")
+
+        self.assertSearch('title:"history of rome"', [rome])
+        self.assertSearch("title:'history of rome'", [rome])
+        self.assertSearch("title:cat", [cat, cats])
+        self.assertSearch('title:"cat"', [cat])
+        self.assertSearch('url:"cat"', [cat])
+        self.assertSearch('url:"https://example.com/cat"', [cat])
+        self.assertSearch("url:https://example.com/cat", [cat, cats])
+
+    def test_combinations(self):
+        self.setup_field_data()
+
+        self.assertSearch("title:word or url:word", [self.in_title, self.in_url])
+        self.assertSearch("not title:word", [self.in_url, self.elsewhere])
+        self.assertSearch("not (title:word or url:word)", [self.elsewhere])
+        self.assertSearch("url:example title:other #word", [self.elsewhere])
+        self.assertSearch("title:other word", [self.in_url, self.elsewhere])
+
+    def test_ordinary_text(self):
+        literal = self.setup_bookmark(description="title:word title: word foo:bar")
+        self.setup_bookmark(title="word bar")
+
+        self.assertSearch('"title:word"', [literal])
+        self.assertSearch("title: word", [literal])
+        self.assertSearch("foo:bar", [literal])
+
+    def test_does_not_find_bookmarks_of_other_users(self):
+        other = self.setup_user()
+        self.setup_bookmark(title="word", user=other)
+
+        self.assertSearch("title:word", [])
+
+
 class GetTagsForQueryTestCase(TestCase, BookmarkFactoryMixin):
     def setUp(self):
         self.user = self.get_or_create_test_user()

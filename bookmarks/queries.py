@@ -94,8 +94,8 @@ def _whole_word_q(field: str, word: str) -> Q:
 
 
 def _term_q(term: TermExpression) -> Q:
-    """Match a search term in title, description, notes or URL."""
-    fields = ["title", "description", "notes", "url"]
+    """Match a search term in its field, or in title, description, notes and URL."""
+    fields = [term.field] if term.field else ["title", "description", "notes", "url"]
     # A single quoted word only matches whole words, phrases match substrings
     whole_word = term.quoted and term.term and not any(c.isspace() for c in term.term)
 
@@ -113,7 +113,7 @@ def _convert_ast_to_q_object(ast_node: SearchExpression, profile: UserProfile) -
         conditions = _term_q(ast_node)
 
         # In lax mode, also search in tag names
-        if profile.tag_search == UserProfile.TAG_SEARCH_LAX:
+        if profile.tag_search == UserProfile.TAG_SEARCH_LAX and not ast_node.field:
             conditions = conditions | Exists(
                 Bookmark.objects.filter(
                     id=OuterRef("id"), tags__name__iexact=ast_node.term

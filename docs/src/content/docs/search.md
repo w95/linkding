@@ -14,6 +14,8 @@ Every search query is made up of one or more expressions. An expression can be a
 | Whole word   | `"cat"`                            | Search for a whole word by enclosing it in quotes          |
 | Phrase       | `"history of rome"`                | Search for an exact phrase by enclosing it in quotes       |
 | Tag          | `#book`                            | Search for a tag                                           |
+| Title only   | `title:history`                    | Search only in titles                                      |
+| Address only | `url:github.com`                   | Search only in URLs                                        |
 | AND operator | `#history and #book`               | Both expressions must match                                |
 | OR operator  | `#book or #article`                | Either expression must match                               |
 | NOT operator | `not #article`                     | Expression must not match                                  |
@@ -42,6 +44,28 @@ A word without quotes also matches longer words that contain it: `cat` finds "ca
 - In languages written without spaces, such as Chinese or Japanese, search without quotes.
 - In *lax* tag search mode, a quoted word also finds bookmarks that have a tag of exactly that name.
 - Legacy search and the search terms of bundles are not affected. Saving a quoted search as a bundle does not keep whole-word matching.
+
+## Searching Only Titles or Addresses
+
+Start a word or phrase with `title:` to search only in bookmark titles, or with `url:` to search only in bookmark addresses:
+
+```
+title:"history of rome"
+```
+Search bookmarks that have the exact phrase "history of rome" in their title.
+
+```
+url:github.com
+```
+Search bookmarks whose address contains "github.com".
+
+- Only the title or the address is searched, not the description, notes or tags, even in *lax* tag search mode.
+- Write the value directly after the colon. `title:` or `url:` followed by a space or nothing is searched as ordinary text.
+- Quotes work as usual: `title:"cat"` or `url:"cat"` finds only the whole word, not "cats".
+- They can be combined with each other, with words and tags, and with `and`, `or`, `not` and parentheses, for example `url:github.com (title:python or #book) not title:draft`.
+- Bookmarks without a stored title are not found by `title:`, even though the list shows their address in place of a title.
+- An unquoted `#` or `!` in a `url:` value starts a tag or keyword. To search for these characters, quote the value, for example `url:"example.com/page#intro"`. Note that a quoted value without spaces only matches whole words.
+- Legacy search and the search terms of bundles do not support these prefixes. A bundle saved from such a search treats it as literal text.
 
 ## Examples
 
