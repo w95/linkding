@@ -13,10 +13,12 @@ from django.shortcuts import render
 from django.urls import reverse
 from django.utils import timezone
 
+from bookmarks import queries
 from bookmarks.forms import GlobalSettingsForm, UserProfileForm
 from bookmarks.models import (
     ApiToken,
     Bookmark,
+    BookmarkSearch,
     FeedToken,
     GlobalSettings,
 )
@@ -53,6 +55,7 @@ def general(request: HttpRequest, status=200, context_overrides=None):
         "settings/general.html",
         {
             "form": profile_form,
+            "bookmark_counts": _count_bookmarks(request),
             "global_settings_form": global_settings_form,
             "enable_refresh_favicons": enable_refresh_favicons,
             "has_snapshot_support": has_snapshot_support,
@@ -63,6 +66,28 @@ def general(request: HttpRequest, status=200, context_overrides=None):
         },
         status=status,
     )
+
+
+def _count_bookmarks(request: HttpRequest):
+    # Searches are built without the user's saved preferences, so that no default
+    # filter applies. The links on the page switch those filters off as well.
+    user = request.user
+    profile = request.user_profile
+
+    def count(query, **search):
+        return query(user, profile, BookmarkSearch(**search)).count()
+
+    active = count(queries.query_bookmarks)
+    archived = count(queries.query_archived_bookmarks)
+    return {
+        "total": active + archived,
+        "active": active,
+        "archived": archived,
+        "unread": count(
+            queries.query_bookmarks, unread=BookmarkSearch.FILTER_UNREAD_YES
+        ),
+        "untagged": count(queries.query_bookmarks, q="!untagged"),
+    }
 
 
 @login_required

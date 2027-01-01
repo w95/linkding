@@ -29,4 +29,30 @@
   & .form-group {
     margin-bottom: var(--unit-4);
   }
+
+  .bookmark-counts {
+    display: grid;
+    grid-template-columns: repeat(4, max-content);
+    gap: var(--unit-4);
+    list-style: none;
+    margin: 0;
+
+    li {
+      margin: 0;
+    }
+
+    .btn {
+      width: 100%;
+    }
+
+    @media (max-width: 600px) {
+      grid-template-columns: repeat(2, minmax(0, 1fr));
+
+      .btn {
+        height: var(--control-size-lg);
+        padding-top: var(--control-padding-y-lg);
+        padding-bottom: var(--control-padding-y-lg);
+      }
+    }
+  }
 }

@@ -670,3 +670,154 @@ class SettingsGeneralViewTestCase(TestCase, BookmarkFactoryMixin, HtmlTestMixin)
             html,
             count=1,
         )
+
+    def get_counts_section(self, url_name="linkding:settings.general"):
+        response = self.client.get(reverse(url_name))
+        soup = self.make_soup(response.content.decode())
+        return soup.select_one('section[aria-labelledby="bookmarks-heading"]')
+
+    def get_count_links(self):
+        return {
+            link.get_text(): link["href"]
+            for link in self.get_counts_section().select("ul.bookmark-counts a.btn")
+        }
+
+    def assertCounts(self, active, archived, unread, untagged):
+        index = reverse("linkding:bookmarks.index")
+        archive = reverse("linkding:bookmarks.archived")
+        self.assertEqual(
+            self.get_count_links(),
+            {
+                f"{active} active": f"{index}?shared=off&unread=off",
+                f"{archived} archived": f"{archive}?shared=off&unread=off",
+                f"{unread} unread": f"{index}?shared=off&unread=yes",
+                f"{untagged} untagged": f"{index}?q=%21untagged&shared=off&unread=off",
+            },
+        )
+
+    def assertEmptyState(self):
+        section = self.get_counts_section()
+        self.assertEqual(
+            section.select_one("p").get_text(), "You have no bookmarks yet."
+        )
+        links = section.select("a")
+        self.assertEqual(len(links), 1)
+        self.assertEqual(links[0].get_text(), "Add your first bookmark")
+        self.assertEqual(links[0]["href"], reverse("linkding:bookmarks.new"))
+        self.assertIsNone(section.select_one("ul"))
+
+    def setup_mixed_bookmarks(self):
+        tag = self.setup_tag()
+        return {
+            "read_tagged": self.setup_bookmark(tags=[tag]),
+            "unread_tagged": self.setup_bookmark(unread=True, tags=[tag]),
+            "shared_untagged": self.setup_bookmark(shared=True),
+            "unread_untagged": self.setup_bookmark(unread=True),
+            "unread_shared": self.setup_bookmark(unread=True, shared=True, tags=[tag]),
+            "archived_unread": self.setup_bookmark(is_archived=True, unread=True),
+            "archived_shared": self.setup_bookmark(is_archived=True, shared=True),
+        }
+
+    def test_bookmark_counts_section_is_above_profile(self):
+        for url_name in ["linkding:settings.index", "linkding:settings.general"]:
+            response = self.client.get(reverse(url_name))
+            soup = self.make_soup(response.content.decode())
+            headings = [h2.get_text() for h2 in soup.select("main h2")]
+
+            self.assertEqual(headings[:2], ["Your bookmarks", "Profile"])
+
+    def test_bookmark_counts(self):
+        self.setup_mixed_bookmarks()
+
+        self.assertCounts(active=5, archived=2, unread=3, untagged=2)
+
+    def test_bookmark_counts_are_shown_after_failed_profile_update(self):
+        self.setup_bookmark()
+        form_data = self.create_profile_form_data({"items_per_page": "1"})
+
+        response = self.client.post(reverse("linkding:settings.update"), form_data)
+
+        self.assertContains(response, "1 active", status_code=422)
+
+    def test_bookmark_counts_are_not_limited_to_one_page(self):
+        profile = self.get_or_create_test_user().profile
+        profile.items_per_page = 10
+        profile.save()
+        self.setup_numbered_bookmarks(1001)
+
+        self.assertCounts(active=1001, archived=0, unread=0, untagged=1001)
+
+    def test_bookmark_counts_ignore_other_users(self):
+        other_user = self.setup_user(enable_sharing=True)
+        self.setup_bookmark(user=other_user, shared=True, unread=True)
+        self.setup_bookmark(user=other_user, is_archived=True, shared=True)
+        user = self.get_or_create_test_user()
+
+        for is_superuser in [False, True]:
+            user.is_superuser = is_superuser
+            user.save()
+            self.assertEmptyState()
+
+        self.setup_bookmark()
+
+        for is_superuser in [False, True]:
+            user.is_superuser = is_superuser
+            user.save()
+            self.assertCounts(active=1, archived=0, unread=0, untagged=1)
+
+    def test_bookmark_counts_empty_state(self):
+        self.assertEmptyState()
+
+    def test_bookmark_counts_with_only_archived_bookmarks(self):
+        self.setup_bookmark(is_archived=True)
+
+        self.assertCounts(active=0, archived=1, unread=0, untagged=0)
+
+    def test_bookmark_count_links_list_the_counted_bookmarks(self):
+        b = self.setup_mixed_bookmarks()
+        expected = {
+            "5 active": [
+                b["read_tagged"],
+                b["unread_tagged"],
+                b["shared_untagged"],
+                b["unread_untagged"],
+                b["unread_shared"],
+            ],
+            "2 archived": [b["archived_unread"], b["archived_shared"]],
+            "3 unread": [
+                b["unread_tagged"],
+                b["unread_untagged"],
+                b["unread_shared"],
+            ],
+            "2 untagged": [b["shared_untagged"], b["unread_untagged"]],
+        }
+        profile = self.get_or_create_test_user().profile
+        preferences = [
+            {},
+            {"unread": "yes"},
+            {"unread": "no"},
+            {"shared": "yes"},
+            {"shared": "no", "unread": "yes"},
+        ]
+
+        for legacy_search in [False, True]:
+            for search_preferences in preferences:
+                with self.subTest(
+                    legacy_search=legacy_search, preferences=search_preferences
+                ):
+                    profile.legacy_search = legacy_search
+                    profile.search_preferences = search_preferences
+                    profile.save()
+                    links = self.get_count_links()
+                    self.assertEqual(links.keys(), expected.keys())
+
+                    for label, url in links.items():
+                        soup = self.make_soup(self.client.get(url).content.decode())
+                        ids = [
+                            int(item["data-bookmark-id"])
+                            for item in soup.select("ul.bookmark-list > li")
+                        ]
+                        self.assertCountEqual(ids, [x.id for x in expected[label]])
+
+                    profile.refresh_from_db()
+                    self.assertEqual(profile.search_preferences, search_preferences)
