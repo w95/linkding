@@ -6,9 +6,38 @@
 {% block content %}
   <main class="settings-page" aria-labelledby="main-heading">
     <h1 id="main-heading">Settings</h1>
-    {# Profile section #}
     {% if success_message %}<div class="toast toast-success mb-4">{{ success_message }}</div>{% endif %}
     {% if error_message %}<div class="toast toast-error mb-4">{{ error_message }}</div>{% endif %}
+    {# Bookmark counts section #}
+    <section aria-labelledby="bookmarks-heading">
+      <h2 id="bookmarks-heading">Your bookmarks</h2>
+      {% if bookmark_counts.total %}
+        <ul class="bookmark-counts">
+          <li>
+            <a class="btn"
+               href="{% url 'linkding:bookmarks.index' %}?shared=off&amp;unread=off">{{ bookmark_counts.active|stringformat:"d" }} active</a>
+          </li>
+          <li>
+            <a class="btn"
+               href="{% url 'linkding:bookmarks.archived' %}?shared=off&amp;unread=off">{{ bookmark_counts.archived|stringformat:"d" }} archived</a>
+          </li>
+          <li>
+            <a class="btn"
+               href="{% url 'linkding:bookmarks.index' %}?shared=off&amp;unread=yes">{{ bookmark_counts.unread|stringformat:"d" }} unread</a>
+          </li>
+          <li>
+            <a class="btn"
+               href="{% url 'linkding:bookmarks.index' %}?q=%21untagged&amp;shared=off&amp;unread=off">{{ bookmark_counts.untagged|stringformat:"d" }} untagged</a>
+          </li>
+        </ul>
+      {% else %}
+        <p>You have no bookmarks yet.</p>
+        <p>
+          <a href="{% url 'linkding:bookmarks.new' %}">Add your first bookmark</a>
+        </p>
+      {% endif %}
+    </section>
+    {# Profile section #}
     <section aria-labelledby="profile-heading">
       <h2 id="profile-heading">Profile</h2>
       <p>
