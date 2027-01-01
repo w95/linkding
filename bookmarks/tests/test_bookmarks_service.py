@@ -852,6 +852,63 @@ class BookmarkServiceTestCase(TestCase, BookmarkFactoryMixin):
         self.assertCountEqual(bookmark2.tags.all(), [])
         self.assertCountEqual(bookmark3.tags.all(), [])
 
+    def test_untag_bookmarks_should_not_create_unknown_tags(self):
+        tag = self.setup_tag()
+        bookmark = self.setup_bookmark(tags=[tag])
+
+        untag_bookmarks([bookmark.id], "unknown", self.get_or_create_test_user())
+
+        self.assertCountEqual(Tag.objects.all(), [tag])
+
+    def test_untag_bookmarks_should_remove_existing_tags_and_ignore_unknown(self):
+        tag1 = self.setup_tag(name="Python")
+        tag2 = self.setup_tag()
+        bookmark = self.setup_bookmark(tags=[tag1, tag2])
+
+        untag_bookmarks([bookmark.id], "pYTHON,unknown", self.get_or_create_test_user())
+
+        self.assertCountEqual(bookmark.tags.all(), [tag2])
+        self.assertCountEqual(Tag.objects.all(), [tag1, tag2])
+
+    def test_untag_bookmarks_should_not_modify_bookmarks_without_known_tags(self):
+        tag = self.setup_tag()
+        bookmark = self.setup_bookmark(tags=[tag])
+        date_modified = bookmark.date_modified
+
+        for tag_string in ["unknown1,unknown2", ""]:
+            with self.subTest(tag_string=tag_string):
+                untag_bookmarks(
+                    [bookmark.id], tag_string, self.get_or_create_test_user()
+                )
+
+                bookmark.refresh_from_db()
+                self.assertCountEqual(bookmark.tags.all(), [tag])
+                self.assertEqual(bookmark.date_modified, date_modified)
+                self.assertCountEqual(Tag.objects.all(), [tag])
+
+    def test_untag_bookmarks_should_treat_other_users_tags_as_unknown(self):
+        other_user = self.setup_user()
+        tag = self.setup_tag()
+        other_tag = self.setup_tag(user=other_user)
+        bookmark = self.setup_bookmark(tags=[tag])
+        other_bookmark = self.setup_bookmark(user=other_user, tags=[other_tag])
+        date_modified = bookmark.date_modified
+        other_date_modified = other_bookmark.date_modified
+
+        untag_bookmarks(
+            [bookmark.id, other_bookmark.id],
+            other_tag.name,
+            self.get_or_create_test_user(),
+        )
+
+        bookmark.refresh_from_db()
+        other_bookmark.refresh_from_db()
+        self.assertCountEqual(bookmark.tags.all(), [tag])
+        self.assertCountEqual(other_bookmark.tags.all(), [other_tag])
+        self.assertEqual(bookmark.date_modified, date_modified)
+        self.assertEqual(other_bookmark.date_modified, other_date_modified)
+        self.assertCountEqual(Tag.objects.all(), [tag, other_tag])
+
     def test_mark_bookmarks_as_read(self):
         bookmark1 = self.setup_bookmark(unread=True)
         bookmark2 = self.setup_bookmark(unread=True)

@@ -161,7 +161,14 @@ def untag_bookmarks(bookmark_ids: [int | str], tag_string: str, current_user: Us
         owner=current_user, id__in=sanitized_bookmark_ids
     ).values_list("id", flat=True)
     tag_names = parse_tag_string(tag_string)
-    tags = get_or_create_tags(tag_names, current_user)
+    # Only look up existing tags, removing must never create any
+    tags = [
+        Tag.objects.filter(owner=current_user, name__iexact=name).first()
+        for name in tag_names
+    ]
+    tags = [tag for tag in tags if tag is not None]
+    if not tags:
+        return
 
     BookmarkToTagRelationShip = Bookmark.tags.through
     for tag in tags:
