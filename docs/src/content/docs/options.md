@@ -393,3 +393,19 @@ Example: `LD_SINGLEFILE_OPTIONS=--user-agent="Mozilla/5.0 (Macintosh; Intel Mac 
 Values: `true` or `false` | Default =  `false`
 
 Set uWSGI [disable-logging](https://uwsgi-docs.readthedocs.io/en/latest/Options.html#disable-logging) parameter to disable request logs, except for requests with a client (4xx) or server (5xx) error response.
+
+### `SENTRY_DSN`
+
+Values: `String` | Default = None
+
+Send unhandled errors of the server and of background tasks to [Sentry](https://sentry.io), using the DSN of a Sentry project.
+If this is not set, nothing is sent.
+A report contains the type and message of the error, the affected source code, the route and the version of linkding.
+It does not contain the user, IP address, headers, cookies, search terms, submitted data or values of variables.
+URLs and email addresses are removed from the message, but other text in it is sent as is.
+
+### `SENTRY_ENVIRONMENT`
+
+Values: `String` | Default = `production`
+
+The name of the environment that errors are reported for. Only used if `SENTRY_DSN` is set.
