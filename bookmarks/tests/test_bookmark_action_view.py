@@ -541,6 +541,29 @@ class BookmarkActionViewTestCase(
         self.assertCountEqual(bookmark2.tags.all(), [])
         self.assertCountEqual(bookmark3.tags.all(), [])
 
+    def test_bulk_untag_with_unknown_tag_does_not_create_tag(self):
+        self.setup_bookmark()
+        self.setup_bookmark(is_archived=True)
+
+        for url_name in ["bookmarks.index", "bookmarks.archived"]:
+            with self.subTest(url_name=url_name):
+                response = self.client.post(
+                    reverse(f"linkding:{url_name}.action"),
+                    {
+                        "bulk_action": ["bulk_untag"],
+                        "bulk_execute": [""],
+                        "bulk_tag_string": ["unknown"],
+                        "bulk_select_across": ["on"],
+                    },
+                )
+
+                self.assertRedirects(
+                    response,
+                    reverse(f"linkding:{url_name}"),
+                    fetch_redirect_response=False,
+                )
+                self.assertFalse(Tag.objects.exists())
+
     def test_can_only_bulk_untag_own_bookmarks(self):
         other_user = User.objects.create_user(
             "otheruser", "otheruser@example.com", "password123"
