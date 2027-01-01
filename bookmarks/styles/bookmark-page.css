@@ -44,6 +44,13 @@
   }
 }
 
+/* Number of found bookmarks. The vertical margins collapse with those of the
+   page header and the list, so the gaps do not add up */
+.bookmarks-page .bookmark-count {
+  margin: var(--unit-4) 0;
+  color: var(--secondary-text-color);
+}
+
 /* Bookmark area header controls */
 .bookmarks-page .search-container {
   flex: 1 1 0;

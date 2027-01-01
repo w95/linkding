@@ -679,3 +679,63 @@ class BookmarkIndexViewTestCase(
         html = response.content.decode()
 
         self.assertInHTML('<h2 id="bundles-heading">Bundles</h2>', html, count=0)
+
+    def assertFoundSentence(self, response, sentence: str):
+        self.assertContains(
+            response, f'<p class="bookmark-count">{sentence}</p>', count=1
+        )
+
+    def test_should_show_number_of_found_bookmarks(self):
+        url = reverse("linkding:bookmarks.index")
+        self.assertFoundSentence(self.client.get(url), "Found 0 bookmarks")
+
+        self.setup_bookmark()
+        self.assertFoundSentence(self.client.get(url), "Found 1 bookmark")
+
+        self.setup_bookmark()
+        self.setup_bookmark(is_archived=True)
+        self.setup_bookmark(user=self.setup_user())
+        self.assertFoundSentence(self.client.get(url), "Found 2 bookmarks")
+
+    def test_should_show_total_number_over_all_pages(self):
+        profile = self.get_or_create_test_user().profile
+        profile.items_per_page = 10
+        profile.save()
+        self.setup_numbered_bookmarks(1001)
+        url = reverse("linkding:bookmarks.index")
+
+        for page in [1, 2]:
+            response = self.client.get(url, {"page": page})
+            self.assertFoundSentence(response, "Found 1001 bookmarks")
+
+    def test_number_of_found_bookmarks_follows_search_and_filters(self):
+        tag = self.setup_tag()
+        self.setup_bookmark(title="python", tags=[tag], unread=True, shared=True)
+        self.setup_bookmark(title="python")
+        self.setup_bookmark(title="django")
+        self.setup_bookmark(title="python", is_archived=True)
+        bundle = self.setup_bundle(search="django")
+        url = reverse("linkding:bookmarks.index")
+
+        cases = [
+            ({"q": "python"}, "Found 2 bookmarks"),
+            ({"q": f"#{tag.name}"}, "Found 1 bookmark"),
+            ({"q": "missing"}, "Found 0 bookmarks"),
+            ({"bundle": bundle.id}, "Found 1 bookmark"),
+            ({"unread": "yes"}, "Found 1 bookmark"),
+            ({"shared": "no"}, "Found 2 bookmarks"),
+            ({"archived": "include"}, "Found 4 bookmarks"),
+        ]
+        for params, sentence in cases:
+            with self.subTest(params=params):
+                self.assertFoundSentence(self.client.get(url, params), sentence)
+
+    def test_should_not_show_number_for_invalid_query(self):
+        self.setup_bookmark()
+
+        response = self.client.get(
+            reverse("linkding:bookmarks.index"), {"q": "(python"}
+        )
+
+        self.assertContains(response, "Invalid search query")
+        self.assertNotContains(response, "bookmark-count")

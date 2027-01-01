@@ -677,3 +677,29 @@ class BookmarkSharedViewTestCase(
         soup = self.make_soup(html)
         tag_menu = soup.find(attrs={"aria-label": "Tags menu"})
         self.assertIsNone(tag_menu)
+
+    def test_should_show_number_of_found_bookmarks_visible_to_viewer(self):
+        public_user = self.setup_user(enable_sharing=True, enable_public_sharing=True)
+        user = self.setup_user(enable_sharing=True)
+        disabled_user = self.setup_user(enable_public_sharing=True)
+        self.setup_bookmark(shared=True, user=public_user)
+        self.setup_bookmark(shared=False, user=public_user)
+        self.setup_bookmark(shared=True, user=user)
+        self.setup_bookmark(shared=True, user=user)
+        self.setup_bookmark(shared=True, user=disabled_user)
+        url = reverse("linkding:bookmarks.shared")
+
+        def assert_sentence(params, sentence):
+            self.assertContains(
+                self.client.get(url, params),
+                f'<p class="bookmark-count">{sentence}</p>',
+                count=1,
+            )
+
+        # anonymous
+        assert_sentence({}, "Found 1 bookmark")
+        assert_sentence({"user": user.username}, "Found 0 bookmarks")
+
+        self.authenticate()
+        assert_sentence({}, "Found 3 bookmarks")
+        assert_sentence({"user": user.username}, "Found 2 bookmarks")

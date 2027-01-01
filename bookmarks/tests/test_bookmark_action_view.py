@@ -1299,3 +1299,16 @@ class BookmarkActionViewTestCase(
         self.assertInvisibleBookmarks(response, fixture["active"] + fixture["archived"])
         self.assertVisibleTags(response, visible_tags)
         self.assertInvisibleTags(response, invisible_tags)
+
+    def test_turbo_update_contains_new_number_of_found_bookmarks(self):
+        bookmarks = self.setup_numbered_bookmarks(3)
+
+        response = self.client.post(
+            reverse("linkding:bookmarks.index.action"),
+            {"archive": [bookmarks[0].id]},
+            HTTP_ACCEPT="text/vnd.turbo-stream.html",
+        )
+
+        self.assertContains(
+            response, '<p class="bookmark-count">Found 2 bookmarks</p>', count=1
+        )

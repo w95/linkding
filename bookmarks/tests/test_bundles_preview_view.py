@@ -21,6 +21,7 @@ class BundlePreviewViewTestCase(TestCase, BookmarkFactoryMixin, HtmlTestMixin):
         self.assertContains(response, bookmark1.title)
         self.assertContains(response, bookmark2.title)
         self.assertNotContains(response, "No bookmarks match the current bundle")
+        self.assertNotContains(response, "bookmark-count")
 
     def test_preview_with_search_terms(self):
         bookmark1 = self.setup_bookmark(title="Python Programming")
