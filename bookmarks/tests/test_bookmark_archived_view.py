@@ -624,3 +624,27 @@ class BookmarkArchivedViewTestCase(
         html = response.content.decode()
 
         self.assertInHTML('<h2 id="bundles-heading">Bundles</h2>', html, count=0)
+
+    def test_should_show_number_of_found_bookmarks(self):
+        profile = self.get_or_create_test_user().profile
+        profile.items_per_page = 10
+        profile.save()
+        self.setup_numbered_bookmarks(11, archived=True)
+        self.setup_bookmark(title="python", is_archived=True)
+        self.setup_bookmark(title="python")
+        self.setup_bookmark(is_archived=True, user=self.setup_user())
+        url = reverse("linkding:bookmarks.archived")
+
+        cases = [
+            ({}, "Found 12 bookmarks"),
+            ({"page": 2}, "Found 12 bookmarks"),
+            ({"q": "python"}, "Found 1 bookmark"),
+            ({"q": "missing"}, "Found 0 bookmarks"),
+        ]
+        for params, sentence in cases:
+            with self.subTest(params=params):
+                self.assertContains(
+                    self.client.get(url, params),
+                    f'<p class="bookmark-count">{sentence}</p>',
+                    count=1,
+                )

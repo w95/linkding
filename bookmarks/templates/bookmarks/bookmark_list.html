@@ -1,4 +1,7 @@
 {% load static shared pagination %}
+{% if bookmark_list.query_is_valid and not bookmark_list.is_preview %}
+  <p class="bookmark-count">Found {{ bookmark_list.bookmarks_total }} bookmark{{ bookmark_list.bookmarks_total|pluralize }}</p>
+{% endif %}
 {% if bookmark_list.is_empty %}
   {% include "bookmarks/empty_bookmarks.html" %}
 {% else %}
