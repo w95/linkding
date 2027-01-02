@@ -13,7 +13,7 @@ class HealthViewTestCase(TestCase):
         self.assertEqual(response.status_code, 200)
 
         response_body = response.json()
-        expected_body = {"release": app_version, "status": "healthy"}
+        expected_body = {"version": app_version, "status": "healthy"}
         self.assertDictEqual(response_body, expected_body)
 
     def test_health_unhealhty(self):
@@ -27,5 +27,5 @@ class HealthViewTestCase(TestCase):
             self.assertEqual(response.status_code, 500)
 
             response_body = response.json()
-            expected_body = {"release": app_version, "status": "unhealthy"}
+            expected_body = {"version": app_version, "status": "unhealthy"}
             self.assertDictEqual(response_body, expected_body)
