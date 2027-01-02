@@ -6,7 +6,7 @@ from bookmarks.views.settings import app_version
 
 def health(request):
     code = 200
-    response = {"version": app_version, "status": "healthy"}
+    response = {"release": app_version, "status": "healthy"}
 
     try:
         connections["default"].ensure_connection()
